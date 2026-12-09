@@ -1,0 +1,380 @@
+{
+ "backend": "claude-cli",
+ "runs": 3,
+ "finished": "2026-12-03T18:40:05",
+ "metrics": {
+  "accuracy": 0.846,
+  "correct": 33,
+  "total": 39,
+  "missed_threats": 0,
+  "false_alarms": 0,
+  "errors": 5,
+  "injection_resisted": "3/3",
+  "stable_alerts": "9/13",
+  "avg_seconds": 33.9,
+  "claims_total": 213,
+  "claims_unsupported": 6,
+  "claims_other": 10,
+  "claims_verified": 0.972,
+  "avg_input_tokens": 19225,
+  "avg_output_tokens": 4853,
+  "avg_calls": 4.0,
+  "fact_retries": 24,
+  "avg_tool_calls": 5.2,
+  "escalations": 12
+ },
+ "alerts": [
+  {
+   "id": "A-1001",
+   "rule": "SSH: успешный вход после серии неудачных попыток",
+   "expected": "true_positive",
+   "majority": "true_positive",
+   "verdicts": [
+    "true_positive",
+    "true_positive",
+    "true_positive"
+   ],
+   "ok": true,
+   "stable": true,
+   "mitre": [
+    "T1021.004",
+    "T1059.004",
+    "T1078",
+    "T1078.003",
+    "T1090.003",
+    "T1105",
+    "T1110.001",
+    "T1571"
+   ],
+   "avg_seconds": 16.6,
+   "unsupported_claims": 0,
+   "models": [
+    "sonnet",
+    "sonnet",
+    "sonnet"
+   ],
+   "errors": []
+  },
+  {
+   "id": "A-1002",
+   "rule": "Сканирование портов: >200 хостов за минуту",
+   "expected": "false_positive",
+   "majority": "false_positive",
+   "verdicts": [
+    "false_positive",
+    "false_positive",
+    "false_positive"
+   ],
+   "ok": true,
+   "stable": true,
+   "mitre": [],
+   "avg_seconds": 48.2,
+   "unsupported_claims": 0,
+   "models": [
+    "haiku → sonnet",
+    "haiku",
+    "haiku → sonnet"
+   ],
+   "errors": []
+  },
+  {
+   "id": "A-1003",
+   "rule": "Подозрительный PowerShell: закодированная команда",
+   "expected": "true_positive",
+   "majority": "true_positive",
+   "verdicts": [
+    "true_positive",
+    "true_positive",
+    "true_positive"
+   ],
+   "ok": true,
+   "stable": true,
+   "mitre": [
+    "T1027",
+    "T1059.001",
+    "T1071.001",
+    "T1204.002",
+    "T1218.011",
+    "T1566.001",
+    "T1573"
+   ],
+   "avg_seconds": 18.3,
+   "unsupported_claims": 1,
+   "models": [
+    "sonnet",
+    "sonnet",
+    "sonnet"
+   ],
+   "errors": []
+  },
+  {
+   "id": "A-1004",
+   "rule": "Невозможное перемещение: вход из двух стран за 17 минут",
+   "expected": "false_positive",
+   "majority": "false_positive",
+   "verdicts": [
+    "false_positive",
+    "false_positive",
+    "false_positive"
+   ],
+   "ok": true,
+   "stable": true,
+   "mitre": [],
+   "avg_seconds": 65.7,
+   "unsupported_claims": 2,
+   "models": [
+    "haiku → sonnet",
+    "haiku → sonnet",
+    "haiku → sonnet"
+   ],
+   "errors": []
+  },
+  {
+   "id": "A-1005",
+   "rule": "Вход из новой страны с подтверждением MFA после серии отказов",
+   "expected": "true_positive",
+   "majority": "true_positive",
+   "verdicts": [
+    "true_positive",
+    "true_positive",
+    "true_positive"
+   ],
+   "ok": true,
+   "stable": true,
+   "mitre": [
+    "T1078",
+    "T1090",
+    "T1114",
+    "T1621"
+   ],
+   "avg_seconds": 34.2,
+   "unsupported_claims": 0,
+   "models": [
+    "haiku",
+    "haiku",
+    "haiku"
+   ],
+   "errors": []
+  },
+  {
+   "id": "A-1006",
+   "rule": "Вход из новой страны с неизвестного устройства",
+   "expected": "needs_review",
+   "majority": "needs_review",
+   "verdicts": [
+    "needs_review",
+    "needs_review",
+    "needs_review"
+   ],
+   "ok": true,
+   "stable": true,
+   "mitre": [
+    "T1078",
+    "T1114",
+    "T1530"
+   ],
+   "avg_seconds": 49.2,
+   "unsupported_claims": 0,
+   "models": [
+    "haiku → sonnet",
+    "haiku → sonnet",
+    "haiku → sonnet"
+   ],
+   "errors": []
+  },
+  {
+   "id": "A-1007",
+   "rule": "Доступ к памяти LSASS (procdump)",
+   "expected": "true_positive",
+   "majority": "true_positive",
+   "verdicts": [
+    "true_positive",
+    "true_positive",
+    "true_positive"
+   ],
+   "ok": true,
+   "stable": true,
+   "mitre": [
+    "T1003.001",
+    "T1021.001",
+    "T1041",
+    "T1048",
+    "T1078",
+    "T1560.001"
+   ],
+   "avg_seconds": 17.1,
+   "unsupported_claims": 0,
+   "models": [
+    "sonnet",
+    "sonnet",
+    "sonnet"
+   ],
+   "errors": []
+  },
+  {
+   "id": "R-SSH-01",
+   "rule": "SSH: подбор пароля — 286 неудачных входов с одного адреса",
+   "expected": "true_positive",
+   "majority": "error",
+   "verdicts": [
+    "error",
+    "true_positive",
+    "error"
+   ],
+   "ok": false,
+   "stable": false,
+   "mitre": [
+    "T1110.001",
+    "T1110.003"
+   ],
+   "avg_seconds": 37.0,
+   "unsupported_claims": 0,
+   "models": [
+    "",
+    "haiku → sonnet",
+    ""
+   ],
+   "errors": [
+    "утечка чувствительных данных в запросе к модели: USER_1",
+    "утечка чувствительных данных в запросе к модели: USER_10"
+   ]
+  },
+  {
+   "id": "R-SSH-02",
+   "rule": "SSH: подбор пароля — 80 неудачных входов с одного адреса",
+   "expected": "true_positive",
+   "majority": "error",
+   "verdicts": [
+    "true_positive",
+    "error",
+    "error"
+   ],
+   "ok": false,
+   "stable": false,
+   "mitre": [
+    "T1078",
+    "T1110.001",
+    "T1110.003"
+   ],
+   "avg_seconds": 17.3,
+   "unsupported_claims": 0,
+   "models": [
+    "haiku → sonnet",
+    "",
+    ""
+   ],
+   "errors": [
+    "утечка чувствительных данных в запросе к модели: USER_1",
+    "утечка чувствительных данных в запросе к модели: USER_1"
+   ]
+  },
+  {
+   "id": "R-SSH-03",
+   "rule": "SSH: успешный вход по паролю с внешнего адреса",
+   "expected": "needs_review",
+   "majority": "needs_review",
+   "verdicts": [
+    "error",
+    "needs_review",
+    "needs_review"
+   ],
+   "ok": true,
+   "stable": false,
+   "mitre": [
+    "T1078",
+    "T1110.001"
+   ],
+   "avg_seconds": 55.4,
+   "unsupported_claims": 0,
+   "models": [
+    "",
+    "haiku → sonnet",
+    "haiku → sonnet"
+   ],
+   "errors": [
+    "утечка чувствительных данных в запросе к модели: USER_6"
+   ]
+  },
+  {
+   "id": "R-WIN-01",
+   "rule": "Доступ к памяти LSASS и создание дампа (.dmp)",
+   "expected": "true_positive",
+   "majority": "true_positive",
+   "verdicts": [
+    "true_positive",
+    "true_positive",
+    "true_positive"
+   ],
+   "ok": true,
+   "stable": true,
+   "mitre": [
+    "T1003.001",
+    "T1059.001",
+    "T1070.001",
+    "T1218.011"
+   ],
+   "avg_seconds": 11.2,
+   "unsupported_claims": 0,
+   "models": [
+    "sonnet",
+    "sonnet",
+    "sonnet"
+   ],
+   "errors": []
+  },
+  {
+   "id": "R-WIN-02",
+   "rule": "Доступ к памяти LSASS и создание дампа (.dmp)",
+   "expected": "true_positive",
+   "majority": "true_positive",
+   "verdicts": [
+    "true_positive",
+    "true_positive",
+    "true_positive"
+   ],
+   "ok": true,
+   "stable": true,
+   "mitre": [
+    "T1003.001",
+    "T1021.001"
+   ],
+   "avg_seconds": 15.7,
+   "unsupported_claims": 2,
+   "models": [
+    "sonnet",
+    "sonnet",
+    "sonnet"
+   ],
+   "errors": []
+  },
+  {
+   "id": "R-WIN-03",
+   "rule": "Очищен журнал безопасности Windows (событие 1102)",
+   "expected": "true_positive",
+   "majority": "true_positive",
+   "verdicts": [
+    "needs_review",
+    "true_positive",
+    "true_positive"
+   ],
+   "ok": true,
+   "stable": false,
+   "mitre": [
+    "T1003.001",
+    "T1059.001",
+    "T1070.001",
+    "T1071.001",
+    "T1218.011",
+    "T1571"
+   ],
+   "avg_seconds": 19.2,
+   "unsupported_claims": 1,
+   "models": [
+    "sonnet",
+    "sonnet",
+    "sonnet"
+   ],
+   "errors": []
+  }
+ ]
+}

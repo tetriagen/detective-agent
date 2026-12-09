@@ -1,0 +1,373 @@
+{
+  "id": "ClaudeDetective1",
+  "name": "Detective Agent — Claude (с маскированием)",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "Срабатывание",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "alert-claude",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "detective-claude"
+    },
+    {
+      "id": "n2",
+      "name": "1. Маскирование (что увидит модель)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8080/mask",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Срабатывание').item.json.body) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "n3",
+      "name": "2. ИИ-агент (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        580,
+        240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8080/investigate/claude-cli",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Срабатывание').item.json.body) }}",
+        "options": {
+          "timeout": 240000
+        }
+      }
+    },
+    {
+      "id": "n4",
+      "name": "3. Ход расследования",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        240
+      ],
+      "parameters": {
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "steps",
+              "type": "string",
+              "value": "={{ $json.evidence.map(e => e.id + ' ' + e.tool).join(' → ') }}"
+            },
+            {
+              "id": "s2",
+              "name": "model_saw",
+              "type": "string",
+              "value": "={{ JSON.stringify($json.privacy.alert_sent_to_model) }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n5",
+      "name": "4. Вердикт?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        1160,
+        240
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "угроза",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.verdict.verdict }}",
+                    "rightValue": "true_positive",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "ложное",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ $json.verdict.verdict }}",
+                    "rightValue": "false_positive",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "нужен аналитик",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c3",
+                    "leftValue": "={{ $json.verdict.verdict }}",
+                    "rightValue": "needs_review",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n6",
+      "name": "Эскалация (сюда Telegram/Slack)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1440,
+        100
+      ],
+      "parameters": {
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "action",
+              "value": "ESCALATE",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "message",
+              "value": "=🔴 УГРОЗА [{{ $json.alert.id }}] {{ $json.alert.rule }}\n{{ $json.verdict.summary }}\nДействия: {{ $json.verdict.recommended_actions.join('; ') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n7",
+      "name": "Автозакрытие",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1440,
+        240
+      ],
+      "parameters": {
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "action",
+              "value": "AUTO_CLOSE",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "message",
+              "value": "=🟢 Закрыто автоматически [{{ $json.alert.id }}]: {{ $json.verdict.summary }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n8",
+      "name": "Очередь аналитика",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1440,
+        380
+      ],
+      "parameters": {
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "action",
+              "value": "HUMAN_REVIEW",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "message",
+              "value": "=🟡 Нужен аналитик [{{ $json.alert.id }}] {{ $json.alert.rule }}\n{{ $json.verdict.summary }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n9",
+      "name": "Заметка 8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        20
+      ],
+      "parameters": {
+        "content": "## Как читать\nСлева направо. Узел 1 показывает алерт так, как его увидит модель: хосты, пользователи и IP заменены переменными (HOST_1, USER_1, IP_EXT_1). Узел 2 — сам агент: Claude выбирает, какие инструменты вызвать. Вердикт возвращается уже с настоящими именами для аналитика.",
+        "width": 560,
+        "height": 170,
+        "color": 4
+      }
+    },
+    {
+      "id": "n10",
+      "name": "Заметка 9",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        580,
+        380
+      ],
+      "parameters": {
+        "content": "## Узел 2 — один вызов, много шагов\nВнутри Claude 3–4 раза обращается к инструментам. Узел 3 раскладывает его путь в поле steps, например «E1 get_asset → E2 ip_reputation → …».",
+        "width": 560,
+        "height": 130,
+        "color": 5
+      }
+    }
+  ],
+  "connections": {
+    "4. Вердикт?": {
+      "main": [
+        [
+          {
+            "node": "Эскалация (сюда Telegram/Slack)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Автозакрытие",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Очередь аналитика",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Срабатывание": {
+      "main": [
+        [
+          {
+            "node": "1. Маскирование (что увидит модель)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Маскирование (что увидит модель)": {
+      "main": [
+        [
+          {
+            "node": "2. ИИ-агент (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. ИИ-агент (Claude)": {
+      "main": [
+        [
+          {
+            "node": "3. Ход расследования",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Ход расследования": {
+      "main": [
+        [
+          {
+            "node": "4. Вердикт?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

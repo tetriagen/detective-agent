@@ -1,0 +1,271 @@
+{
+  "id": "DetectiveActions",
+  "name": "Detective Agent — ответные действия",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "Одобренное действие",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "response-action",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "detective-response-action"
+    },
+    {
+      "id": "n2",
+      "name": "Тип действия?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        260,
+        240
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "блокировка IP",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.body.type }}",
+                    "rightValue": "block_ip",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "изоляция хоста",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ $json.body.type }}",
+                    "rightValue": "isolate_host",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "сброс учётки",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c3",
+                    "leftValue": "={{ $json.body.type }}",
+                    "rightValue": "reset_credentials",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n3",
+      "name": "Межсетевой экран (заглушка)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        540,
+        80
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "status",
+              "value": "done",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "system",
+              "value": "Межсетевой экран",
+              "type": "string"
+            },
+            {
+              "id": "s3",
+              "name": "message",
+              "value": "=IP {{ $json.body.target }} заблокирован на периметре (тикет {{ $json.body.alert_id }}, одобрил {{ $json.body.approved_by }})",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n4",
+      "name": "EDR: изоляция (заглушка)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        540,
+        240
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "status",
+              "value": "done",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "system",
+              "value": "EDR",
+              "type": "string"
+            },
+            {
+              "id": "s3",
+              "name": "message",
+              "value": "=Хост {{ $json.body.target }} изолирован от сети, канал EDR сохранён (тикет {{ $json.body.alert_id }})",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n5",
+      "name": "AD: сброс учётки (заглушка)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        540,
+        400
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "status",
+              "value": "done",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "system",
+              "value": "Active Directory",
+              "type": "string"
+            },
+            {
+              "id": "s3",
+              "name": "message",
+              "value": "=Учётка {{ $json.body.target }}: пароль сброшен, все сессии завершены (тикет {{ $json.body.alert_id }})",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n6",
+      "name": "Заметка",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        20
+      ],
+      "parameters": {
+        "content": "## Ответные действия\nВызывается агентом только после одобрения аналитиком. Здесь заглушки: в проде — HTTP-запросы к API межсетевого экрана, EDR и AD.",
+        "width": 520,
+        "height": 120,
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "Одобренное действие": {
+      "main": [
+        [
+          {
+            "node": "Тип действия?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Тип действия?": {
+      "main": [
+        [
+          {
+            "node": "Межсетевой экран (заглушка)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "EDR: изоляция (заглушка)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AD: сброс учётки (заглушка)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

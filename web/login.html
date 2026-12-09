@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XSSecured · вход</title>
+<style>
+@font-face { font-family: "XS Sans"; src: url("/fonts/IBMPlexSans-Var.ttf") format("truetype"); font-weight: 100 700; font-display: swap; }
+@font-face { font-family: "XS Mono"; src: url("/fonts/JetBrainsMono-Regular.ttf") format("truetype"); font-weight: 100 500; font-display: swap; }
+@font-face { font-family: "XS Mono"; src: url("/fonts/JetBrainsMono-Bold.ttf") format("truetype"); font-weight: 600 900; font-display: swap; }
+
+:root {
+  color-scheme: dark;
+  --bg: #0a0a0b; --panel: #121215; --line: #24242a; --line-2: #303038;
+  --text: #ebebee; --muted: #a3a3ad; --accent: #ff6b1a; --tp: #f05252;
+  --mono: "XS Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --sans: "XS Sans", "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); }
+body { display: grid; place-items: center; min-height: 100vh; padding: 16px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.box { width: min(380px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 28px 26px; display: grid; gap: 16px; }
+.brand { font: 700 22px/1 var(--mono); letter-spacing: .04em; }
+.brand i { color: var(--accent); font-style: normal; }
+.sub { color: var(--muted); font-size: 14px; margin: -8px 0 4px; }
+label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px; }
+input:focus { outline: none; border-color: var(--accent); }
+button { font: inherit; font-weight: 600; cursor: pointer; border: 0; border-radius: 8px; padding: 11px; background: var(--accent); color: #160800; }
+button:disabled { opacity: .5; cursor: default; }
+.err { color: var(--tp); font-size: 13.5px; min-height: 1.2em; margin: 0; }
+</style>
+</head>
+<body>
+<form class="box" id="f" autocomplete="on">
+  <div class="brand"><i>XSS</i>ecured</div>
+  <p class="sub">ИИ-аналитик срабатываний</p>
+  <label>Имя пользователя<input name="user" id="user" autocomplete="username" required autofocus></label>
+  <label>Пароль<input name="password" id="password" type="password" autocomplete="current-password" required></label>
+  <p class="err" id="err" role="alert"></p>
+  <button id="go">Войти</button>
+</form>
+<script>
+"use strict";
+document.getElementById("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const err = document.getElementById("err"), go = document.getElementById("go");
+  err.textContent = ""; go.disabled = true;
+  try {
+    const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user: document.getElementById("user").value, password: document.getElementById("password").value }) });
+    if (r.ok) { location.href = "/"; return; }
+    err.textContent = (await r.json()).error || "не удалось войти";
+  } catch { err.textContent = "сервер недоступен"; }
+  go.disabled = false;
+  document.getElementById("password").select();
+});
+</script>
+</body>
+</html>

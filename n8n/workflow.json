@@ -1,0 +1,433 @@
+{
+  "id": "5Bnrx8UQ0q79nvO4",
+  "name": "Detective Agent — разбор срабатываний",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "Срабатывание",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "alert",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "detective-alert"
+    },
+    {
+      "id": "n2",
+      "name": "1. Актив",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8080/tool/get_asset",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({eid: 'E1', args: {host: $('Срабатывание').item.json.body.host, at: $('Срабатывание').item.json.body.ts} }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "n3",
+      "name": "2. Пользователь",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8080/tool/user_profile",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({eid: 'E2', args: {user: $('Срабатывание').item.json.body.user} }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "n4",
+      "name": "3. События",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8080/tool/search_events",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({eid: 'E3', args: {host: $('Срабатывание').item.json.body.host, user: $('Срабатывание').item.json.body.user, ip: $('Срабатывание').item.json.body.src_ip} }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "n5",
+      "name": "4. Репутация IP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8080/tool/ip_reputation",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({eid: 'E4', args: {ip: $('Срабатывание').item.json.body.src_ip || $('3. События').item.json.result.by_type.net_conn?.samples?.[0]?.ip || ''} }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "n6",
+      "name": "5. Вердикт (аналитик)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1300,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8080/decide",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({alert: $('Срабатывание').item.json.body, evidence: [$('1. Актив').item.json, $('2. Пользователь').item.json, $('3. События').item.json, $('4. Репутация IP').item.json]}) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "n7",
+      "name": "Вердикт?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        1560,
+        200
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "угроза",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.verdict.verdict }}",
+                    "rightValue": "true_positive",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "ложное",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ $json.verdict.verdict }}",
+                    "rightValue": "false_positive",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "нужен аналитик",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c3",
+                    "leftValue": "={{ $json.verdict.verdict }}",
+                    "rightValue": "needs_review",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n8",
+      "name": "Эскалация (сюда Telegram/Slack)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1840,
+        60
+      ],
+      "parameters": {
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "action",
+              "value": "ESCALATE",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "message",
+              "value": "=🔴 УГРОЗА [{{ $json.alert.id }}] {{ $json.alert.rule }}\n{{ $json.verdict.summary }}\nДействия: {{ $json.verdict.recommended_actions.join('; ') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n9",
+      "name": "Автозакрытие",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1840,
+        200
+      ],
+      "parameters": {
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "action",
+              "value": "AUTO_CLOSE",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "message",
+              "value": "=🟢 Закрыто автоматически [{{ $json.alert.id }}]: {{ $json.verdict.summary }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n10",
+      "name": "Очередь аналитика",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1840,
+        340
+      ],
+      "parameters": {
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "action",
+              "value": "HUMAN_REVIEW",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "message",
+              "value": "=🟡 Нужен аналитик [{{ $json.alert.id }}] {{ $json.alert.rule }}\n{{ $json.verdict.summary }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n11",
+      "name": "Заметка 10",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "content": "## Как читать\nСлева направо — расследование. Каждая улика получает id (E1…E4); вердикт обязан ссылаться на них, иначе отклоняется. Кликните на узел → вкладка Output.",
+        "width": 480,
+        "height": 140,
+        "color": 4
+      }
+    },
+    {
+      "id": "n12",
+      "name": "Заметка 11",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        260,
+        340
+      ],
+      "parameters": {
+        "content": "## Шаги 1–4: сбор улик\nКаждый шаг — вызов инструмента агента. Смотрите, что именно вернул каждый.",
+        "width": 1020,
+        "height": 110,
+        "color": 5
+      }
+    },
+    {
+      "id": "n13",
+      "name": "Заметка 12",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        340
+      ],
+      "parameters": {
+        "content": "## Шаг 5: решение\nСейчас правила (mock). Здесь же может стоять LLM — тогда агент сам выбирает шаги.",
+        "width": 480,
+        "height": 110,
+        "color": 6
+      }
+    }
+  ],
+  "connections": {
+    "Вердикт?": {
+      "main": [
+        [
+          {
+            "node": "Эскалация (сюда Telegram/Slack)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Автозакрытие",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Очередь аналитика",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Срабатывание": {
+      "main": [
+        [
+          {
+            "node": "1. Актив",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Актив": {
+      "main": [
+        [
+          {
+            "node": "2. Пользователь",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Пользователь": {
+      "main": [
+        [
+          {
+            "node": "3. События",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. События": {
+      "main": [
+        [
+          {
+            "node": "4. Репутация IP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Репутация IP": {
+      "main": [
+        [
+          {
+            "node": "5. Вердикт (аналитик)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Вердикт (аналитик)": {
+      "main": [
+        [
+          {
+            "node": "Вердикт?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
