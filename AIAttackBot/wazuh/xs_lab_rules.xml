@@ -1,0 +1,48 @@
+<group name="xs_lab,">
+  <rule id="110080" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="xs_source" type="pcre2">^xs_lab_v1$</field>
+    <description>XSSecured training records</description>
+  </rule>
+  <rule id="110081" level="3">
+    <if_sid>110080</if_sid>
+    <field name="xs_kind" type="pcre2">^context$</field>
+    <description>LAB $(xs_run) / $(xs_case) | context</description>
+  </rule>
+  <rule id="110091" level="8">
+    <if_sid>110080</if_sid>
+    <field name="xs_kind" type="pcre2">^ticket$</field>
+    <field name="xs_case" type="pcre2">^C1$</field>
+    <description>LAB $(xs_run) / $(xs_case) | $(xs_title)</description>
+  </rule>
+  <rule id="110092" level="8">
+    <if_sid>110080</if_sid>
+    <field name="xs_kind" type="pcre2">^ticket$</field>
+    <field name="xs_case" type="pcre2">^C2$</field>
+    <description>LAB $(xs_run) / $(xs_case) | $(xs_title)</description>
+  </rule>
+  <rule id="110093" level="8">
+    <if_sid>110080</if_sid>
+    <field name="xs_kind" type="pcre2">^ticket$</field>
+    <field name="xs_case" type="pcre2">^C3$</field>
+    <description>LAB $(xs_run) / $(xs_case) | $(xs_title)</description>
+  </rule>
+  <rule id="110094" level="8">
+    <if_sid>110080</if_sid>
+    <field name="xs_kind" type="pcre2">^ticket$</field>
+    <field name="xs_case" type="pcre2">^C4$</field>
+    <description>LAB $(xs_run) / $(xs_case) | $(xs_title)</description>
+  </rule>
+  <rule id="110095" level="8">
+    <if_sid>110080</if_sid>
+    <field name="xs_kind" type="pcre2">^ticket$</field>
+    <field name="xs_case" type="pcre2">^C5$</field>
+    <description>LAB $(xs_run) / $(xs_case) | $(xs_title)</description>
+  </rule>
+  <rule id="110096" level="8">
+    <if_sid>110080</if_sid>
+    <field name="xs_kind" type="pcre2">^ticket$</field>
+    <field name="xs_case" type="pcre2">^C6$</field>
+    <description>LAB $(xs_run) / $(xs_case) | $(xs_title)</description>
+  </rule>
+</group>

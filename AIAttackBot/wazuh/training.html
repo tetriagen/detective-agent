@@ -1,0 +1,20 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XSSecured · Учебные события</title>
+<style>
+*{box-sizing:border-box}body{background:#0b0b0d;color:#f3f3f4;font:16px/1.5 system-ui;margin:0}main{max-width:780px;margin:auto;padding:6vh 24px}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #33333a;padding-bottom:18px}b{font:700 22px monospace}em{color:#ff792c;font-style:normal}small{font:13px monospace;color:#ff954e}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.2;margin:42px 0 10px}p{color:#b7bdc8;margin:0 0 24px}
+label{font-weight:600}select,button,output{display:block;width:100%;padding:16px;border:1px solid #38383e;border-radius:10px;background:#18181c;color:inherit;font:inherit;margin:10px 0 18px}button{border:0;color:#140a02;background:#ff7624;font-weight:bold;cursor:pointer}button:disabled{opacity:.55;cursor:wait}output{white-space:pre-line;overflow-wrap:anywhere;border-left:3px solid #ff7624}
+</style><main><header><b><em>XS</em>Secured</b><small>WAZUH / LAB</small></header>
+<h1>Учебные события</h1><p>Записи из журналов и контрольные примеры. На целевых машинах команды не выполняются.</p>
+<label for="pick">Набор событий</label><select id="pick">
+<option value="all">Все 6 сценариев · 18 записей</option>
+<option value="1">Доступ к LSASS и создание дампа</option>
+<option value="2">RDP и дамп памяти</option>
+<option value="3">Очистка журнала и новый слушатель</option>
+<option value="4">Проверка защитной службой</option>
+<option value="5">Диагностика приложения по заявке</option>
+<option value="6">Обновление локального сервиса</option></select>
+<button id="go">Отправить в учебный журнал</button>
+<output id="state" aria-live="polite">Готово к запуску. Интервал между отправками — 60 секунд.</output>
+<p>После отправки передайте аналитику ID прогона. Появление тикетов проверяется в очереди XSSecured.</p></main><script src="/training.js"></script></html>
