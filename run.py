@@ -233,11 +233,12 @@ def eval_results() -> dict:
     return out
 
 
-PUBLIC_POST = ("/tool/", "/mask", "/investigate", "/decide")  # для n8n: только чтение и анализ, сервер слушает 127.0.0.1
+SERVICE_POST = ("/tool/", "/mask", "/investigate", "/decide")  # для n8n: только с ключом в заголовке X-Service-Key
 ANALYST_ONLY = {"/api/investigate", "/api/precheck", "/api/actions", "/api/cases", "/api/health/recheck", "/api/arena"}
 
 
 def serve(port: int, backend: str):
+    auth.service_key()               # создать ключ служебных адресов, если его ещё нет
     wazuh.start()                    # стенд Wazuh поднят — его срабатывания приходят тикетами W-…
     HEALTH["wazuh"] = wazuh.STATUS
     class H(BaseHTTPRequestHandler):
@@ -340,8 +341,10 @@ def serve(port: int, backend: str):
                     return self.reply({"error": "нужен JSON"}, 415)  # вместе с SameSite=Strict — защита от подделки запросов
                 if path in ANALYST_ONLY and sess["role"] != "analyst":
                     return self.reply({"error": "нужна роль «аналитик»"}, 403)
-            elif not path.startswith(PUBLIC_POST):
+            elif not path.startswith(SERVICE_POST):
                 return self.reply({"error": "не найдено"}, 404)
+            elif not auth.check_service_key(self.headers.get("X-Service-Key")):
+                return self.reply({"error": "нужен ключ X-Service-Key"}, 401)
             user, role = (sess["user"], sess["role"]) if sess else ("n8n", "service")
             try:
                 if path == "/api/logout":

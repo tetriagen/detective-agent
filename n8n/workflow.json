@@ -29,6 +29,15 @@
         200
       ],
       "parameters": {
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Service-Key",
+              "value": "={{ $env.XSS_SERVICE_KEY }}"
+            }
+          ]
+        },
         "method": "POST",
         "url": "http://127.0.0.1:8080/tool/get_asset",
         "sendBody": true,
@@ -47,6 +56,15 @@
         200
       ],
       "parameters": {
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Service-Key",
+              "value": "={{ $env.XSS_SERVICE_KEY }}"
+            }
+          ]
+        },
         "method": "POST",
         "url": "http://127.0.0.1:8080/tool/user_profile",
         "sendBody": true,
@@ -65,6 +83,15 @@
         200
       ],
       "parameters": {
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Service-Key",
+              "value": "={{ $env.XSS_SERVICE_KEY }}"
+            }
+          ]
+        },
         "method": "POST",
         "url": "http://127.0.0.1:8080/tool/search_events",
         "sendBody": true,
@@ -83,6 +110,15 @@
         200
       ],
       "parameters": {
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Service-Key",
+              "value": "={{ $env.XSS_SERVICE_KEY }}"
+            }
+          ]
+        },
         "method": "POST",
         "url": "http://127.0.0.1:8080/tool/ip_reputation",
         "sendBody": true,
@@ -101,6 +137,15 @@
         200
       ],
       "parameters": {
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Service-Key",
+              "value": "={{ $env.XSS_SERVICE_KEY }}"
+            }
+          ]
+        },
         "method": "POST",
         "url": "http://127.0.0.1:8080/decide",
         "sendBody": true,

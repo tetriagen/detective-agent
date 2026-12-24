@@ -17,6 +17,7 @@ import secrets
 import threading
 import time
 
+KEY_PATH = pathlib.Path(__file__).resolve().parent.parent / "config" / "service.key"
 PATH = pathlib.Path(os.environ.get("XSS_USERS") or pathlib.Path(__file__).resolve().parent.parent / "config" / "users.json")
 ROLES = ("analyst", "viewer")
 SESSION_TTL = 12 * 3600
@@ -38,6 +39,27 @@ def _load() -> dict:
 
 def _hash(password: str, salt: bytes) -> bytes:
     return hashlib.scrypt(password.encode(), salt=salt, **SCRYPT)
+
+
+def service_key() -> str:
+    """Ключ для служебных адресов (n8n): XSS_SERVICE_KEY или config/service.key, при первом запуске создаётся сам."""
+    if key := os.environ.get("XSS_SERVICE_KEY", "").strip():
+        return key
+    KEY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(secrets.token_urlsafe(32))
+    except FileExistsError:
+        pass
+    key = KEY_PATH.read_text(encoding="utf-8").strip()
+    if not key:
+        raise RuntimeError(f"пустой ключ в {KEY_PATH} — удалите файл, он создастся заново")
+    return key
+
+
+def check_service_key(value: str | None) -> bool:
+    return hmac.compare_digest((value or "").encode(), service_key().encode())
 
 
 def has_users() -> bool:

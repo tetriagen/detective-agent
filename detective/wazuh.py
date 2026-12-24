@@ -84,6 +84,7 @@ def enabled() -> bool:
 
 def _ctx() -> ssl.SSLContext:
     ctx = ssl.create_default_context(cafile=str(CA))
+    ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT   # Python 3.13+: в корневом сертификате wazuh-docker нет поля keyUsage
     ctx.check_hostname = False   # сертификат выписан на имя wazuh.indexer, а ходим на 127.0.0.1; цепочка проверяется
     return ctx
 

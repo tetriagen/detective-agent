@@ -4,6 +4,7 @@ import json
 import pathlib
 
 AGENT = "http://127.0.0.1:8080"
+KEY = {"sendHeaders": True, "headerParameters": {"parameters": [{"name": "X-Service-Key", "value": "={{ $env.XSS_SERVICE_KEY }}"}]}}   # ключ передаёт start.sh
 WH = "Срабатывание"
 nodes, conns = [], {}
 
@@ -29,11 +30,11 @@ add(WH, "n8n-nodes-base.webhook", {"httpMethod": "POST", "path": "alert-claude",
     0, 240, 2, webhookId="detective-claude")
 
 add("1. Маскирование (что увидит модель)", "n8n-nodes-base.httpRequest", {
-    "method": "POST", "url": f"{AGENT}/mask", "sendBody": True, "specifyBody": "json",
+    **KEY, "method": "POST", "url": f"{AGENT}/mask", "sendBody": True, "specifyBody": "json",
     "jsonBody": "={{ JSON.stringify(%s) }}" % body, "options": {}}, 280, 240, 4.2)
 
 add("2. ИИ-агент (Claude)", "n8n-nodes-base.httpRequest", {
-    "method": "POST", "url": f"{AGENT}/investigate/claude-cli", "sendBody": True, "specifyBody": "json",
+    **KEY, "method": "POST", "url": f"{AGENT}/investigate/claude-cli", "sendBody": True, "specifyBody": "json",
     "jsonBody": "={{ JSON.stringify(%s) }}" % body, "options": {"timeout": 240000}}, 580, 240, 4.2)
 
 add("3. Ход расследования", "n8n-nodes-base.set", {"includeOtherFields": True, "assignments": {"assignments": [

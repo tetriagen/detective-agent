@@ -29,6 +29,15 @@
         240
       ],
       "parameters": {
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Service-Key",
+              "value": "={{ $env.XSS_SERVICE_KEY }}"
+            }
+          ]
+        },
         "method": "POST",
         "url": "http://127.0.0.1:8080/mask",
         "sendBody": true,
@@ -47,6 +56,15 @@
         240
       ],
       "parameters": {
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Service-Key",
+              "value": "={{ $env.XSS_SERVICE_KEY }}"
+            }
+          ]
+        },
         "method": "POST",
         "url": "http://127.0.0.1:8080/investigate/claude-cli",
         "sendBody": true,

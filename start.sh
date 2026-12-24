@@ -77,8 +77,10 @@ fi
 if busy $N8N_PORT; then
   ok "n8n уже запущен"
 elif [ -x "$NODE_BIN/node" ] && [ -f "$N8N_HOME/node_modules/n8n/bin/n8n" ]; then
+  KEY=$(python3 -c "from detective import auth; print(auth.service_key())")
   ( cd "$N8N_HOME" && PATH="$NODE_BIN:$PATH" N8N_DIAGNOSTICS_ENABLED=false N8N_PERSONALIZATION_ENABLED=false \
-      N8N_VERSION_NOTIFICATIONS_ENABLED=false nohup node node_modules/n8n/bin/n8n start > "$OLDPWD/$LOG/n8n.log" 2>&1 &
+      N8N_VERSION_NOTIFICATIONS_ENABLED=false N8N_LISTEN_ADDRESS=127.0.0.1 \
+      N8N_BLOCK_ENV_ACCESS_IN_NODE=false XSS_SERVICE_KEY="$KEY" nohup node node_modules/n8n/bin/n8n start > "$OLDPWD/$LOG/n8n.log" 2>&1 &
     echo $! > "$OLDPWD/$LOG/n8n.pid" )
   if wait_http "http://127.0.0.1:$N8N_PORT/healthz" 120; then
     for _ in $(seq 1 15); do  # workflow активируются через несколько секунд после старта

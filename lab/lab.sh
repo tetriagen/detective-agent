@@ -29,6 +29,14 @@ wait_for() {  # wait_for <секунд> <описание> <команда…>
   echo "не дождался: $what" >&2; return 1
 }
 
+# После первого подключения менеджер присылает общие настройки, и агент перезагружается: правки файлов в этот момент
+# Wazuh не увидит. Поэтому ждём, пока слежение проработает 40 секунд подряд без перезагрузки.
+fim_ready() {
+  docker exec lab-web-01 bash -c '
+    l=$(grep -E "Real-time file integrity monitoring started|Agent is reloading" /var/ossec/logs/ossec.log | tail -1)
+    [[ $l == *"monitoring started"* ]] && (( $(date +%s) - $(date -d "${l:0:19}" +%s) >= 40 ))'
+}
+
 up() {
   ensure_env
   cd "$WAZUH"
@@ -51,7 +59,7 @@ up() {
   fi
   docker compose --env-file .env up -d --build
   wait_for 180 "подключение агента lab-web-01" sh -c "docker exec $MANAGER /var/ossec/bin/agent_control -l | grep -q 'lab-web-01.*Active'"
-  wait_for 300 "первое сканирование файлов на жертве" sh -c "docker exec lab-web-01 grep -q 'File integrity monitoring scan ended' /var/ossec/logs/ossec.log"
+  wait_for 300 "слежение за файлами на жертве" fim_ready
   say "Готово. Дашборд Wazuh: https://localhost:8443 (учётка по умолчанию из wazuh-docker, только localhost)"
 }
 

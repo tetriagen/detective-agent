@@ -4,6 +4,7 @@ import json
 import pathlib
 
 AGENT = "http://127.0.0.1:8080"
+KEY = {"sendHeaders": True, "headerParameters": {"parameters": [{"name": "X-Service-Key", "value": "={{ $env.XSS_SERVICE_KEY }}"}]}}   # ключ передаёт start.sh
 WH = "Срабатывание"
 nodes, conns = [], {}
 
@@ -22,7 +23,7 @@ def link(a, b, out=0):
 
 def step(name, tool, eid, args_js, x):
     add(name, "n8n-nodes-base.httpRequest", {
-        "method": "POST", "url": f"{AGENT}/tool/{tool}", "sendBody": True, "specifyBody": "json",
+        **KEY, "method": "POST", "url": f"{AGENT}/tool/{tool}", "sendBody": True, "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({eid: '%s', args: %s }) }}" % (eid, args_js), "options": {}}, x, 200, 4.2)
 
 
@@ -39,7 +40,7 @@ step("3. События", "search_events", "E3", f"{{host: {body}.host, user: {b
 ip_js = f"{body}.src_ip || $('3. События').item.json.result.by_type.net_conn?.samples?.[0]?.ip || ''"
 step("4. Репутация IP", "ip_reputation", "E4", f"{{ip: {ip_js}}}", 1040)
 add("5. Вердикт (аналитик)", "n8n-nodes-base.httpRequest", {
-    "method": "POST", "url": f"{AGENT}/decide", "sendBody": True, "specifyBody": "json",
+    **KEY, "method": "POST", "url": f"{AGENT}/decide", "sendBody": True, "specifyBody": "json",
     "jsonBody": "={{ JSON.stringify({alert: %s, evidence: [$('1. Актив').item.json, $('2. Пользователь').item.json, "
                 "$('3. События').item.json, $('4. Репутация IP').item.json]}) }}" % body, "options": {}}, 1300, 200, 4.2)
 

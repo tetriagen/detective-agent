@@ -1,5 +1,6 @@
 # Секреты и данные запуска — не в репозиторий
 config/users.json
+config/service.key
 audit/
 logs/
 *.pid
