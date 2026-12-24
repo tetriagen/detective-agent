@@ -168,6 +168,8 @@ ssh_as() {  # ssh_as <контейнер> <пользователь> <парол
 
 bruteforce() {
   local pass; pass=$(envval BACKUP_PASSWORD)
+  # повторный показ: следы прошлой атаки убираем, иначе useradd откажет
+  if docker exec lab-web-01 id sysupd >/dev/null 2>&1; then clean; sleep 3; fi
   say "Атака 1/4: перебор паролей по SSH с 172.30.66.47"
   for u in admin ubuntu test oracle postgres backup; do
     for p in 123456 password admin 12345678 qwerty letmein; do
@@ -192,7 +194,8 @@ admin() {
 
 clean() {
   say "Откат стенда: убираю следы атаки и запись админа"
-  docker exec lab-web-01 sh -c 'userdel sysupd 2>/dev/null; rm -f /etc/cron.d/sysupd; sed -i "/op@unknown-host/d" /home/backup/.ssh/authorized_keys 2>/dev/null; sed -i "/^ClientAliveInterval 300/d" /etc/ssh/sshd_config; true'
+  # не userdel: он отказывается удалять учётку с uid 0, пока у root есть процессы
+  docker exec lab-web-01 sh -c 'sed -i "/^sysupd:/d" /etc/passwd /etc/shadow; rm -f /etc/cron.d/sysupd; sed -i "/op@unknown-host/d" /home/backup/.ssh/authorized_keys 2>/dev/null; sed -i "/^ClientAliveInterval 300/d" /etc/ssh/sshd_config; true'
 }
 
 case "${1:-}" in

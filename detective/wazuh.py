@@ -21,7 +21,7 @@ import threading
 import urllib.request
 from datetime import datetime, timedelta
 
-from . import data, history
+from . import cases, data, history
 from .story import PERSIST_FILE
 
 URL = os.environ.get("XSS_WAZUH_URL", "https://127.0.0.1:9200")
@@ -225,6 +225,7 @@ def _group_key(w: dict) -> tuple:
 def to_tickets(ws: list[dict], members=None) -> list[dict]:
     groups: list[dict] = []
     last: dict = {}
+    closed = {c["alert"]["id"]: c["closed_at"] for c in cases.all_cases()}
     for w in ws:
         # закрепление (cron, sudoers, authorized_keys, учётные записи) — тикет при любом уровне: у Wazuh «добавлен файл» всего 5
         persist = bool(PERSIST_FILE.search((w.get("syscheck") or {}).get("path", "")))
@@ -232,7 +233,9 @@ def to_tickets(ws: list[dict], members=None) -> list[dict]:
             continue
         key, ts = _group_key(w), _local(w)
         g = last.get(key)
-        if g and datetime.fromisoformat(ts) - datetime.fromisoformat(g["last"]) <= GROUP_GAP:
+        # тикет уже закрыт аналитиком, а активность продолжилась — это новый тикет, иначе её никто не увидит
+        done = g and ts > closed.get(_IDS.get(g["key"]), "9999")
+        if g and not done and datetime.fromisoformat(ts) - datetime.fromisoformat(g["last"]) <= GROUP_GAP:
             g["items"].append(w); g["last"] = ts
             continue
         g = {"key": key + (ts,), "first": ts, "last": ts, "items": [w]}

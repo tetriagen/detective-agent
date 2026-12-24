@@ -32,6 +32,22 @@ class LabTests(unittest.TestCase):
         w["rule"]["groups"] = ["other"]
         self.assertEqual(wazuh.to_event(w, 1)["host"], "lab-web-01")
 
+    @patch.object(wazuh, "_IDS", {})
+    def test_attack_after_close_opens_new_ticket(self):
+        def hit(minute):
+            return {"timestamp": f"2026-12-24T10:{minute:02d}:00.000+0000", "agent": {"name": "lab-web-01"},
+                    "rule": {"groups": ["sshd"], "level": 10, "id": "5763", "description": "brute force"},
+                    "data": {"srcip": "172.30.66.47"}}
+        first = wazuh.to_tickets([hit(0), hit(5)])
+        self.assertEqual(len(first), 1)
+        closed = [{"alert": {"id": first[0]["id"]}, "closed_at": wazuh._local(hit(6))}]
+        with patch.object(wazuh.cases, "all_cases", return_value=closed):
+            after = wazuh.to_tickets([hit(0), hit(5), hit(10), hit(12)])
+        self.assertEqual([t["wazuh"]["count"] for t in after], [2, 2])
+        self.assertEqual(after[0]["id"], first[0]["id"])
+        self.assertNotEqual(after[1]["id"], first[0]["id"])
+
+
 class SixCaseReplay(unittest.TestCase):
     @patch.object(wazuh, "_IDS", {})
     def test_replay_to_tickets(self):

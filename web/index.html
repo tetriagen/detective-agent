@@ -2181,7 +2181,7 @@ async function checkHealth(recheck = false) {
   if (h.wazuh?.enabled && h.wazuh.ok === false) msgs.push("Wazuh недоступен: новые срабатывания со стенда не приходят. Поднимите стенд: lab/lab.sh up.");
   bar.hidden = !msgs.length;
   if (msgs.length) bar.replaceChildren(icon("alert"), el("span", {}, msgs.join(" ")),
-    h.claude.ok === false ? el("button", { onclick: async e => { e.target.textContent = "Проверяю…"; await checkHealth(true); } }, "Проверить снова") : null);
+    ...(h.claude.ok === false ? [el("button", { onclick: async e => { e.target.textContent = "Проверяю…"; await checkHealth(true); } }, "Проверить снова")] : []));
 }
 
 (async function init() {
