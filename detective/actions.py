@@ -37,7 +37,7 @@ def _external(ip: str) -> bool:
 def propose(result: dict, indicators: dict) -> list[dict]:
     """Только для подтверждённой угрозы и только по индикаторам из данных расследования."""
     v, alert = result["verdict"], result["alert"]
-    if v["verdict"] != "true_positive":
+    if alert.get("badge") == "Wazuh LAB" or v["verdict"] != "true_positive":
         return []
     out = []
 

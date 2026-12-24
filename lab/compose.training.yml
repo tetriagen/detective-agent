@@ -1,0 +1,4 @@
+services:
+  victim:
+    volumes:
+      - ./training-feed:/var/log/xs-lab:ro

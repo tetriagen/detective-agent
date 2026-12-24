@@ -1,0 +1,47 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XSSecured · Учебные события</title>
+<style>
+*{box-sizing:border-box}body{background:#0b0b0d;color:#f3f3f4;font:16px/1.5 system-ui;margin:0}main{max-width:780px;margin:auto;padding:6vh 24px}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #33333a;padding-bottom:18px}b{font:700 22px monospace}em{color:#ff792c;font-style:normal}small{font:13px monospace;color:#ff954e}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.2;margin:42px 0 10px}p{color:#b7bdc8;margin:0 0 24px}
+label{font-weight:600}select,button,output{display:block;width:100%;padding:16px;border:1px solid #38383e;border-radius:10px;background:#18181c;color:inherit;font:inherit;margin:10px 0 18px}button{border:0;color:#140a02;background:#ff7624;font-weight:bold;cursor:pointer}button:disabled{opacity:.55;cursor:wait}output{white-space:pre-line;overflow-wrap:anywhere;border-left:3px solid #ff7624}
+</style><main><header><b><em>XS</em>Secured</b><small>WAZUH / LAB</small></header>
+<h1>Проверка ИИ-аналитика</h1>
+<p>Три цепочки из записей атак и три похожих безопасных случая. Порядок случайный. Команды на целевых машинах не выполняются.</p>
+<ul><li>Доступ к памяти и штатная проверка</li><li>Удалённая сессия и диагностика приложения</li><li>Сетевой слушатель и плановое обновление</li></ul>
+<button id="go">Запустить все 6 сценариев</button>
+<output id="status" aria-live="polite">Ожидание запуска</output>
+<a href="/" style="color:#ff974f">Открыть очередь XSSecured ↗</a>
+</main><script>
+const go = document.querySelector('#go'), info = document.querySelector('#status');
+async function observe(id) {
+  const prefix = 'Прогон ' + id + ' · 18 записей в журнале';
+  info.textContent = prefix + '\nОжидаем подтверждения Wazuh…';
+  for (let i=0; i<18; i++) {
+    await new Promise(resolve => setTimeout(resolve,5000));
+    const r = await fetch('/api/alerts', {cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if (!r.ok) throw Error('Проверьте вход в XSSecured.');
+    const hosts = new Map();
+    for (const a of (await r.json()).alerts) {
+      if (a.badge==='Wazuh LAB' && a.host?.startsWith('sim-'+id+'-')) hosts.set(a.host,a.id);
+    }
+    info.textContent = prefix + '\nТикетов из Wazuh: ' + hosts.size + ' / 6\n' + [...hosts.values()].join(' · ');
+    if (hosts.size===6) {
+      info.textContent += '\nВсе тикеты в очереди. Аналитик может запускать расследования.';
+      return;
+    }
+  }
+  info.textContent += '\nЗа 90 секунд пришли не все тикеты. Проверьте канал Wazuh перед повтором.';
+}
+go.onclick = async () => {
+  go.disabled=true;
+  info.textContent='Подготовка событий…';
+  try {
+    const r=await fetch('/api/training/six',{method:'POST',headers:{'Content-Type':'application/json','X-XS-Action':'replay-six'},body:'{}',signal:AbortSignal.timeout(10000)});
+    const data=await r.json();
+    if (!r.ok) info.textContent = data.error || 'Запуск отклонён';
+    else await observe(data.run);
+  } catch {info.textContent+='\nСвязь прервана. Перед повтором проверьте очередь.';}
+  finally {go.disabled=false;}
+};
+</script></html>

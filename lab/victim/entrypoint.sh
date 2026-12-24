@@ -1,6 +1,8 @@
 #!/bin/bash
 # Порядок важен: сначала журнал (rsyslog), потом службы, которые в него пишут, потом агент Wazuh.
-mkdir -p /var/log/xs-lab && : > /var/log/xs-lab/events.jsonl   # канал учебных событий XSSecured
+if [ ! -f /var/log/xs-lab/events.jsonl ]; then
+  mkdir -p /var/log/xs-lab && touch /var/log/xs-lab/events.jsonl || echo "Training log unavailable" >&2
+fi   # канал учебных событий XSSecured
 rsyslogd
 /usr/sbin/sshd
 cron

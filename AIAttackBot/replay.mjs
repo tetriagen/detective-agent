@@ -1,31 +1,7 @@
 // Minimized observations. Source rows and clock choices are in VALIDATION.md.
 // Original hosts, identities and absolute times are deliberately not emitted.
-const cases = [
-  ['true_positive', 'Process activity near LSASS', [
-    [0, 'Sysmon 1: rundll32.exe created, process reference P1.'],
-    [53, 'Sysmon 11: P1 created a .dmp file.'],
-    [84, 'Sysmon 10: P1 accessed LSASS. Access mask 0x1fffff.']]],
-  ['true_positive', 'Activity during a remote session', [
-    [0, 'Security 4778: RDP session reconnected.'],
-    [8608, 'Sysmon 1: Taskmgr.exe created, process reference P2.'],
-    [23339, 'Sysmon 10: P2 accessed LSASS, mask 0x1fffff.'],
-    [23340, 'Sysmon 11: P2 created a .dmp file.']]],
-  ['true_positive', 'New listening endpoint', [
-    [0, 'Security 1102: the Security audit log was cleared.'],
-    [3608, 'Security 5154: Windows permitted an application to listen on port 8000.']]],
-  ['false_positive', 'Process activity near LSASS', [
-    [0, 'Endpoint protection service started, process reference P1.'],
-    [53, 'Inventory confirms signed binary and hash match managed endpoint protection policy.'],
-    [84, 'P1 queried limited LSASS process information. No dump observed in the monitoring window.']]],
-  ['false_positive', 'Activity during a remote session', [
-    [0, 'Security 4778: RDP session reconnected.'],
-    [8608, 'Sysmon 1: Taskmgr.exe created, process reference P2.'],
-    [23339, 'Support case CHG-307 authorizes diagnostics of the frozen demo application.'],
-    [23340, 'P2 created a .dmp file for demo-app.exe. No LSASS access observed.']]],
-  ['false_positive', 'New listening endpoint', [
-    [0, 'Approved release CHG-204 specifies a local health endpoint on port 8000. Signed package matches.'],
-    [3608, 'Security 5154: the release service was allowed to listen on loopback port 8000.']]]
-];
+import {readFileSync} from 'node:fs';
+const cases = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
 
 function row(host, time, title, full_log, alert, source) {
   return {

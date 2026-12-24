@@ -50,7 +50,7 @@ document.getElementById("f").addEventListener("submit", async e => {
   try {
     const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user: document.getElementById("user").value, password: document.getElementById("password").value }) });
-    if (r.ok) { location.href = "/"; return; }
+    if (r.ok) { location.href = location.search === "?training=1" ? "/training" : "/"; return; }
     err.textContent = (await r.json()).error || "не удалось войти";
   } catch { err.textContent = "сервер недоступен"; }
   go.disabled = false;

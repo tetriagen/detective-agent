@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from detective import actions, audit, auth, cases, data, hunt, precheck, wazuh
+from detective import actions, audit, auth, cases, data, hunt, precheck, training, wazuh
 from detective.agent import investigate
 from detective.backends import mock
 from detective.pseudo import Pseudonymizer
@@ -276,6 +276,12 @@ def serve(port: int, backend: str):
                 return self.reply(f.read_bytes(), ctype="font/ttf")   # шрифты нужны и странице входа
             if path == "/login":
                 return self.redirect("/") if sess else self.reply((ROOT / "web" / "login.html").read_bytes(), ctype="text/html; charset=utf-8")
+            if path == "/training":
+                if not sess:
+                    return self.redirect("/login?training=1")
+                if not training.allowed(sess):
+                    return self.reply({"error": "Нужен оператор учебного прогона"}, 403)
+                return self.reply((ROOT / "web" / "training.html").read_bytes(), ctype="text/html; charset=utf-8")
             if not sess:  # всё остальное — только после входа
                 return self.redirect("/login") if path in ("/", "/index.html") else self.reply({"error": "нужен вход"}, 401)
             if path in ("/", "/index.html"):
@@ -347,6 +353,14 @@ def serve(port: int, backend: str):
                 return self.reply({"error": "нужен ключ X-Service-Key"}, 401)
             user, role = (sess["user"], sess["role"]) if sess else ("n8n", "service")
             try:
+                if path == "/api/training/six":
+                    if not training.allowed(sess) or self.headers.get("X-XS-Action") != "replay-six":
+                        return self.reply({"error": "Запуск не разрешён"}, 403)
+                    if payload != {}:
+                        return self.reply({"error": "Параметры не принимаются"}, 400)
+                    result, status = training.send()
+                    audit.append(user, role, "training_six", result.get("run", ""), {"status": status})
+                    return self.reply(result, status)
                 if path == "/api/logout":
                     audit.append(user, role, "logout")
                     auth.logout(self.token())
