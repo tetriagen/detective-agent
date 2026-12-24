@@ -3,6 +3,9 @@
 #   ./lab/lab.sh up                 поднять Wazuh и стенд (первый раз — сборка, несколько минут)
 #   ./lab/lab.sh attack <сценарий>  bruteforce | admin | all | clean
 #   ./lab/lab.sh status             что запущено, подключён ли агент
+#   ./lab/lab.sh player add|del|list ИМЯ   учётки команды на машине атакующего (вход: ssh -p 2222)
+#   ./lab/lab.sh share              открыть вход для команды в сети Tailscale (не в интернет)
+#   ./lab/lab.sh reset [--alerts]   пересоздать машины стенда с нуля; --alerts — ещё и стереть историю Wazuh
 #   ./lab/lab.sh stop               остановить всё, данные сохраняются
 # Все атаки идут только по контейнерам стенда в локальной сети Docker 172.30.66.0/24.
 set -euo pipefail
@@ -42,6 +45,25 @@ fim_ready() {
     [[ $l == *"monitoring started"* ]] && (( $(date +%s) - $(date -d "${l:0:19}" +%s) >= 40 ))'
 }
 
+reregister() {
+  # Docker пересоздаёт контейнер и при изменении настроек: новая машина приходит без ключа, а менеджер помнит
+  # старую запись с тем же именем и отказывает («Duplicate agent name»). Такую запись убираем — агент сам
+  # повторит регистрацию.
+  sleep 10
+  for n in $NODES; do
+    docker exec "$n" grep -q . /var/ossec/etc/client.keys 2>/dev/null && continue
+    old=$(docker exec $MANAGER /var/ossec/bin/agent_control -l | sed -nE "s/.*ID: ([0-9]+), Name: $n,.*/\1/p")
+    if [ -n "$old" ]; then docker exec $MANAGER /var/ossec/bin/manage_agents -r "$old" >/dev/null; fi
+  done
+}
+
+wait_nodes() {
+  for n in $NODES; do
+    wait_for 180 "подключение агента $n" sh -c "docker exec $MANAGER /var/ossec/bin/agent_control -l | grep -q '$n.*Active'"
+    wait_for 300 "слежение за файлами на $n" fim_ready "$n"
+  done
+}
+
 up() {
   ensure_env
   cd "$WAZUH"
@@ -63,21 +85,53 @@ up() {
     old=$(docker exec $MANAGER /var/ossec/bin/agent_control -l | sed -nE "s/.*ID: ([0-9]+), Name: $n,.*/\1/p")
     if [ -n "$old" ]; then docker exec $MANAGER /var/ossec/bin/manage_agents -r "$old" >/dev/null; fi
   done
+  mkdir -p "$LAB/players"
   docker compose --env-file .env up -d --build
-  # Docker пересоздаёт контейнер и при изменении настроек: новая машина приходит без ключа, а менеджер помнит
-  # старую запись с тем же именем и отказывает («Duplicate agent name»). Такую запись убираем — агент сам
-  # повторит регистрацию.
-  sleep 10
-  for n in $NODES; do
-    docker exec "$n" grep -q . /var/ossec/etc/client.keys 2>/dev/null && continue
-    old=$(docker exec $MANAGER /var/ossec/bin/agent_control -l | sed -nE "s/.*ID: ([0-9]+), Name: $n,.*/\1/p")
-    if [ -n "$old" ]; then docker exec $MANAGER /var/ossec/bin/manage_agents -r "$old" >/dev/null; fi
-  done
-  for n in $NODES; do
-    wait_for 180 "подключение агента $n" sh -c "docker exec $MANAGER /var/ossec/bin/agent_control -l | grep -q '$n.*Active'"
-    wait_for 300 "слежение за файлами на $n" fim_ready "$n"
-  done
+  reregister
+  wait_nodes
   say "Готово. Дашборд Wazuh: https://localhost:8443 (учётка по умолчанию из wazuh-docker, только localhost)"
+}
+
+player() {  # player add|del|list ИМЯ
+  local f="$LAB/players/players.txt" cmd=${1:-} name=${2:-}
+  mkdir -p "$LAB/players"; touch "$f"; chmod 600 "$f"
+  case "$cmd" in
+    list) cut -d: -f1 "$f"; return ;;
+    add|del) [[ $name =~ ^[a-z][a-z0-9_-]{1,30}$ ]] || { echo "имя: латиница в нижнем регистре, цифры, - и _" >&2; exit 2; } ;;
+    *) echo "player add ИМЯ | player del ИМЯ | player list" >&2; exit 2 ;;
+  esac
+  case "$name" in root|backup|webadmin|postgres|admin|ubuntu|nobody) echo "имя $name занято системой" >&2; exit 2 ;; esac
+  sed -i "/^$name:/d" "$f"
+  if [ "$cmd" = add ]; then
+    local pass; pass=$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-14)
+    printf '%s:%s\n' "$name" "$(printf '%s' "$pass" | openssl passwd -6 -stdin)" >> "$f"
+    docker exec lab-attacker /entrypoint.sh sync
+    say "Учётка $name готова. Пароль покажется один раз, передайте его лично:"
+    echo "Пароль: $pass"
+    echo "Вход:  ssh -p 2222 $name@$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || echo АДРЕС)"
+  else
+    docker exec lab-attacker /entrypoint.sh sync
+    docker exec lab-attacker pkill -u "$name" 2>/dev/null || true
+    say "Учётка $name заблокирована, её сессии закрыты"
+  fi
+}
+
+reset() {  # reset [--alerts]: машины стенда — с нуля из образов
+  say "Пересоздаю машины стенда: веб-сервер, база, компьютер сотрудника"
+  cd "$LAB"
+  docker compose --env-file .env up -d --force-recreate victim db ws
+  reregister
+  wait_nodes
+  if [ "${1:-}" = --alerts ]; then
+    read -rp "Удалить ВСЮ историю срабатываний Wazuh (тикеты W-… пропадут, архив дел останется)? [y/N] " a
+    [ "$a" = y ] && docker exec single-node-wazuh.indexer-1 curl -sk -u admin:SecretPassword -X DELETE "https://127.0.0.1:9200/wazuh-alerts-*" && echo
+  fi
+  say "Стенд восстановлен"
+}
+
+share() {  # открыть вход для команды в вашей сети Tailscale (не в интернет)
+  tailscale serve --bg --tcp 2222 tcp://127.0.0.1:2222
+  tailscale serve status
 }
 
 ssh_as() {  # ssh_as <контейнер> <пользователь> <пароль> <команда>
@@ -115,6 +169,9 @@ clean() {
 
 case "${1:-}" in
   up) up ;;
+  player) shift; player "$@" ;;
+  reset) shift; reset "$@" ;;
+  share) share ;;
   attack)
     case "${2:-}" in
       bruteforce) bruteforce ;;
@@ -131,5 +188,5 @@ case "${1:-}" in
   stop)
     (cd "$LAB" && docker compose stop)
     (cd "$WAZUH" && docker compose stop) ;;
-  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
