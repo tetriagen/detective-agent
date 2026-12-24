@@ -23,6 +23,9 @@ services:
     hostname: lab-web-01
     restart: unless-stopped
     init: true                # убирает завершённые процессы (иначе каждый вход по SSH оставляет «зомби»)
+    volumes:
+      - ./collector:/run/xss-collect:ro   # открытый ключ сборщика XSSecured
+      - ./xs-lab-shared:/var/log/xs-lab   # сюда же пишет приёмник AIAttackBot на хосте (lab/lab.sh receiver)
     networks:
       wazuh: {}
       lab:
@@ -43,6 +46,8 @@ services:
     init: true                # убирает завершённые процессы (иначе каждый вход по SSH оставляет «зомби»)
     environment:
       DB_PASSWORD: ${DB_PASSWORD:?запустите lab/lab.sh up}
+    volumes:
+      - ./collector:/run/xss-collect:ro
     networks:
       wazuh: {}
       lab:
@@ -60,6 +65,8 @@ services:
     hostname: lab-ws-01
     restart: unless-stopped
     init: true                # убирает завершённые процессы (иначе каждый вход по SSH оставляет «зомби»)
+    volumes:
+      - ./collector:/run/xss-collect:ro
     networks:
       wazuh: {}
       lab:

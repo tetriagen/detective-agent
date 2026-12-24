@@ -2,6 +2,8 @@
 и как эталон для проверки пайплайна. Использует те же инструменты и те же ссылки на доказательства."""
 from datetime import datetime, timedelta
 
+from .. import nodes
+
 
 def run(alert: dict, tb) -> dict:
     host, user, ip = alert.get("host"), alert.get("user"), alert.get("src_ip")
@@ -10,6 +12,8 @@ def run(alert: dict, tb) -> dict:
     t = datetime.fromisoformat(alert["ts"])
     window = {"since": (t - timedelta(hours=24)).isoformat(), "until": (t + timedelta(hours=24)).isoformat()}
     ev = tb.call("search_events", {**{k: v for k, v in (("host", host), ("user", user), ("ip", ip)) if v}, **window})
+    if nodes.supported(host):   # правилам не нужно, но аналитик увидит состояние узла и без модели
+        tb.call("collect_node", {"host": host})
     ip = ip or external_ip(ev)
     intel = tb.call("ip_reputation", {"ip": ip}) if ip else {}
     return decide(alert, asset, prof, ev, intel)

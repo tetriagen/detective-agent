@@ -19,7 +19,9 @@ GENERIC_USERS = {"root", "admin", "administrator", "ubuntu", "guest", "system", 
                  # словарные и служебные имена из перебора паролей: не идентифицируют человека, а для анализа полезны
                  "user", "support", "oracle", "postgres", "mysql", "ftp", "ftpuser", "pi", "git", "ubnt", "www", "nagios",
                  "default", "operator", "anonymous", "uucp", "vnc", "cisco", "monitor", "api", "boot", "sshd", "redhat",
-                 "webmaster", "test1", "test2", "local service", "network service", "deploy"}
+                 "webmaster", "test1", "test2", "local service", "network service", "deploy",
+                 # системные учётки Linux: владельцы процессов на узле
+                 "syslog", "daemon", "nobody", "www-data", "messagebus", "wazuh"}
 # Служебные значения вместо идентификатора — маскировать нечего.
 PLACEHOLDERS = {"unknown", "none", "n/a", "-", "null", "undefined", "nil", "nan", "true", "false", "empty", "(пусто)"}
 

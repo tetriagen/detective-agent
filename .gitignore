@@ -21,3 +21,6 @@ lab/players/
 
 # Local incident archive, including SQLite sidecars
 /archive-data/
+lab/xs-lab-shared/
+lab/collector/
+config/collector_*

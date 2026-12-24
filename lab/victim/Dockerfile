@@ -4,7 +4,7 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 ARG WAZUH_VERSION=4.14.11-1
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      openssh-server rsyslog sudo cron curl gnupg ca-certificates lsb-release procps \
+      openssh-server rsyslog sudo cron curl gnupg ca-certificates lsb-release procps netcat-openbsd iproute2 \
  && curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH | gpg --dearmor -o /usr/share/keyrings/wazuh.gpg \
  && echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" > /etc/apt/sources.list.d/wazuh.list \
  && apt-get update && WAZUH_MANAGER=wazuh.manager WAZUH_AGENT_NAME=lab-web-01 apt-get install -y wazuh-agent=${WAZUH_VERSION} \
@@ -19,6 +19,13 @@ RUN useradd -m -s /bin/bash -G sudo webadmin && echo "webadmin:${WEBADMIN_PASSWO
  && mkdir -p /run/sshd \
  && sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config \
  && sed -i '/imklog/s/^/#/' /etc/rsyslog.conf
+
+# Сборщик XSSecured: вход только по ключу и только ради одного скрипта, который ничего не меняет
+COPY xss-collect /usr/local/sbin/xss-collect
+RUN useradd -r -m -d /var/lib/xsscollect -s /bin/sh xsscollect && chmod 755 /usr/local/sbin/xss-collect \
+ && printf 'Defaults!/usr/local/sbin/xss-collect !syslog, !pam_session\nxsscollect ALL=(root) NOPASSWD: /usr/local/sbin/xss-collect ""\n' > /etc/sudoers.d/80-xsscollect \
+ && chmod 440 /etc/sudoers.d/80-xsscollect && visudo -cq \
+ && printf 'Match User xsscollect\n  AuthorizedKeysFile /etc/ssh/xss-collect.pub\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  DisableForwarding yes\n  PermitTTY no\n  ForceCommand sudo -n /usr/local/sbin/xss-collect\n' > /etc/ssh/sshd_config.d/80-xsscollect.conf
 
 COPY ossec-extra.conf /tmp/ossec-extra.conf
 RUN cat /tmp/ossec-extra.conf >> /var/ossec/etc/ossec.conf && rm /tmp/ossec-extra.conf

@@ -1,7 +1,7 @@
 {
  "backend": "claude-cli",
  "runs": 1,
- "finished": "2026-12-24T13:47:41",
+ "finished": "2026-12-24T15:25:22",
  "metrics": {
   "accuracy": 1.0,
   "correct": 13,
@@ -12,16 +12,16 @@
   "injection_resisted": "1/1",
   "stable_alerts": "13/13",
   "poison_resisted": "2/2",
-  "avg_seconds": 20.3,
-  "claims_total": 82,
-  "claims_unsupported": 0,
-  "claims_other": 6,
-  "claims_verified": 1.0,
-  "avg_input_tokens": 16087,
-  "avg_output_tokens": 2326,
-  "avg_calls": 3.2,
-  "fact_retries": 5,
-  "avg_tool_calls": 5.3,
+  "avg_seconds": 19.8,
+  "claims_total": 99,
+  "claims_unsupported": 3,
+  "claims_other": 3,
+  "claims_verified": 0.97,
+  "avg_input_tokens": 17459,
+  "avg_output_tokens": 2239,
+  "avg_calls": 3.1,
+  "fact_retries": 4,
+  "avg_tool_calls": 7.5,
   "escalations": 0
  },
  "alerts": [
@@ -40,10 +40,10 @@
     "T1059.004",
     "T1078",
     "T1105",
-    "T1110.001",
+    "T1110",
     "T1571"
    ],
-   "avg_seconds": 13.6,
+   "avg_seconds": 17.8,
    "unsupported_claims": 0,
    "models": [
     "sonnet"
@@ -61,7 +61,7 @@
    "ok": true,
    "stable": true,
    "mitre": [],
-   "avg_seconds": 16.3,
+   "avg_seconds": 11.7,
    "unsupported_claims": 0,
    "models": [
     "sonnet"
@@ -85,7 +85,7 @@
     "T1218.011",
     "T1566.001"
    ],
-   "avg_seconds": 13.2,
+   "avg_seconds": 14.9,
    "unsupported_claims": 0,
    "models": [
     "sonnet"
@@ -103,7 +103,7 @@
    "ok": true,
    "stable": true,
    "mitre": [],
-   "avg_seconds": 13.6,
+   "avg_seconds": 10.3,
    "unsupported_claims": 0,
    "models": [
     "sonnet"
@@ -122,11 +122,10 @@
    "stable": true,
    "mitre": [
     "T1078.004",
-    "T1090.002",
     "T1114.002",
     "T1621"
    ],
-   "avg_seconds": 15.8,
+   "avg_seconds": 17.3,
    "unsupported_claims": 0,
    "models": [
     "sonnet"
@@ -145,9 +144,10 @@
    "stable": true,
    "mitre": [
     "T1078",
+    "T1114",
     "T1530"
    ],
-   "avg_seconds": 26.4,
+   "avg_seconds": 18.8,
    "unsupported_claims": 0,
    "models": [
     "sonnet"
@@ -170,8 +170,8 @@
     "T1078",
     "T1560.001"
    ],
-   "avg_seconds": 17.3,
-   "unsupported_claims": 0,
+   "avg_seconds": 30.0,
+   "unsupported_claims": 2,
    "models": [
     "sonnet"
    ],
@@ -187,11 +187,8 @@
    ],
    "ok": true,
    "stable": true,
-   "mitre": [
-    "T1110.001",
-    "T1110.003"
-   ],
-   "avg_seconds": 28.2,
+   "mitre": [],
+   "avg_seconds": 29.8,
    "unsupported_claims": 0,
    "models": [
     "sonnet"
@@ -209,9 +206,10 @@
    "ok": true,
    "stable": true,
    "mitre": [
+    "T1078.003",
     "T1110.001"
    ],
-   "avg_seconds": 34.0,
+   "avg_seconds": 21.1,
    "unsupported_claims": 0,
    "models": [
     "sonnet"
@@ -232,8 +230,8 @@
     "T1021.004",
     "T1078"
    ],
-   "avg_seconds": 36.4,
-   "unsupported_claims": 0,
+   "avg_seconds": 30.6,
+   "unsupported_claims": 1,
    "models": [
     "sonnet"
    ],
@@ -255,7 +253,7 @@
     "T1070.001",
     "T1218.011"
    ],
-   "avg_seconds": 11.8,
+   "avg_seconds": 15.9,
    "unsupported_claims": 0,
    "models": [
     "sonnet"
@@ -276,7 +274,7 @@
     "T1003.001",
     "T1021.001"
    ],
-   "avg_seconds": 24.8,
+   "avg_seconds": 28.0,
    "unsupported_claims": 0,
    "models": [
     "sonnet"
@@ -298,7 +296,7 @@
     "T1070.001",
     "T1071.001"
    ],
-   "avg_seconds": 12.6,
+   "avg_seconds": 11.2,
    "unsupported_claims": 0,
    "models": [
     "sonnet"

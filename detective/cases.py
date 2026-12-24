@@ -15,7 +15,8 @@ CASE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$")
 FINAL = {"true_positive": "Угроза подтверждена", "false_positive": "Ложное срабатывание"}
 VERDICT_RU = {"true_positive": "угроза", "false_positive": "ложное срабатывание", "needs_review": "нужен аналитик"}
 TOOL_RU = {"get_asset": "Актив", "user_profile": "Профиль пользователя", "search_events": "Поиск событий",
-           "ip_reputation": "Репутация IP", "similar_cases": "Похожие дела"}
+           "ip_reputation": "Репутация IP", "similar_cases": "Похожие дела",
+           "collect_node": "Данные с узла", "sweep_nodes": "Обход всех узлов"}
 
 
 def _load() -> list[dict]:

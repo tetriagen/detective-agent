@@ -129,6 +129,9 @@ def _noise(w: dict) -> bool:
     # группа ossec — служебные сообщения агента (запуск, остановка), но у контроля файлов она тоже есть
     if (w.get("syscheck") or {}).get("path", "").endswith(".lock"):   # служебные блокировки useradd/passwd
         return True
+    # вход нашего сборщика (nodes.py): именно он, по ключу и только с хоста; любой другой вход под этой учёткой виден
+    if " Accepted publickey for xsscollect from 172.30.66.1 " in w.get("full_log", ""):
+        return True
     return bool(NOISE & groups) or ("ossec" in groups and "syscheck" not in groups)
 
 
@@ -283,8 +286,10 @@ def sync() -> None:
     events = [e for n, w in enumerate(ws, 1) if (e := to_event(w, n))]
     members = {}
     tickets = to_tickets(ws, members)
-    data.EVENTS = sorted(_BASE_EVENTS + events, key=lambda e: e["ts"])
-    data.ALERTS = _BASE_ALERTS + tickets
+    # при живом стенде доска показывает только реальные тикеты; демо-набор A-… вернуть через XSS_DEMO_ALERTS=1
+    demo = os.environ.get("XSS_DEMO_ALERTS") == "1"
+    data.EVENTS = sorted((_BASE_EVENTS if demo else []) + events, key=lambda e: e["ts"])
+    data.ALERTS = (_BASE_ALERTS if demo else []) + tickets
     try:
         linked = {}
         for ticket in tickets:

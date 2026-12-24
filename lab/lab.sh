@@ -55,6 +55,19 @@ install_rules() {  # наши правила xs_lab в менеджер; пер�
   say "Правила xs_lab установлены в менеджер Wazuh"
 }
 
+collector_key() {  # ключ, которым XSSecured собирает сведения с узлов; закрытая часть остаётся в config/
+  local k="$LAB/../config/collector_key"
+  [ -f "$k" ] || ssh-keygen -q -t ed25519 -N '' -C xssecured-collector -f "$k"
+  mkdir -p "$LAB/collector"; cp "$k.pub" "$LAB/collector/key.pub"
+}
+collector_hosts() {  # отпечатки узлов берём изнутри контейнеров: XSSecured не подключится к подменённому узлу
+  local n ip f="$LAB/../config/collector_known_hosts"; : > "$f"
+  for n in $NODES; do
+    ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$n" | tr ' ' '\n' | grep '^172\.30\.66\.')
+    echo "$ip $(docker exec "$n" cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" >> "$f"
+  done
+}
+
 reregister() {
   # Docker пересоздаёт контейнер и при изменении настроек: новая машина приходит без ключа, а менеджер помнит
   # старую запись с тем же именем и отказывает («Duplicate agent name»). Такую запись убираем — агент сам
@@ -97,7 +110,9 @@ up() {
     if [ -n "$old" ]; then docker exec $MANAGER /var/ossec/bin/manage_agents -r "$old" >/dev/null; fi
   done
   mkdir -p "$LAB/players"
+  collector_key
   docker compose --env-file .env up -d --build
+  collector_hosts
   reregister
   wait_nodes
   say "Готово. Дашборд Wazuh: https://localhost:8443 (учётка по умолчанию из wazuh-docker, только localhost)"
@@ -130,7 +145,9 @@ player() {  # player add|del|list ИМЯ
 reset() {  # reset [--alerts]: машины стенда — с нуля из образов
   say "Пересоздаю машины стенда: веб-сервер, база, компьютер сотрудника"
   cd "$LAB"
+  collector_key
   docker compose --env-file .env up -d --force-recreate victim db ws
+  collector_hosts
   reregister
   wait_nodes
   if [ "${1:-}" = --alerts ]; then

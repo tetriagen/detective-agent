@@ -2,9 +2,10 @@
 на которые вердикт обязан ссылаться."""
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from . import cases, data
+from . import cases, data, nodes
 
 MEMORY_DAYS = 90   # срок давности памяти: старые решения могут быть неактуальны
 MEMORY_LIMIT = 5
@@ -47,6 +48,17 @@ SCHEMAS = [
          "host": {"type": "string"}, "user": {"type": "string"}, "ip": {"type": "string"},
          "since": {"type": "string", "description": "ISO-время начала окна"},
          "until": {"type": "string", "description": "ISO-время конца окна"}}}},
+    {"name": "collect_node",
+     "description": "Сходить на затронутый узел и собрать его текущее состояние (только чтение): процессы, сетевые соединения и "
+                    "открытые порты, недавние входы, недавно изменённые файлы, учётки с uid 0, задания cron, SSH-ключи. "
+                    "Это состояние на collected_at, а не на момент срабатывания.",
+     "input_schema": {"type": "object", "properties": {"host": {"type": "string"}}, "required": ["host"]}},
+    {"name": "sweep_nodes",
+     "description": "Обойти ВСЕ узлы сети сразу и найти на них следы атакующего: адрес и/или учётку. Возвращает по каждому узлу, "
+                    "затронут ли он, и общую цепочку находок по времени (chain). Нужен, чтобы понять, куда атакующий пошёл дальше.",
+     "input_schema": {"type": "object", "properties": {
+         "ip": {"type": "string", "description": "адрес атакующего"},
+         "user": {"type": "string", "description": "захваченная учётка"}}}},
     {"name": "ip_reputation",
      "description": "Репутация и категории IP-адреса (threat intel).",
      "input_schema": {"type": "object", "properties": {"ip": {"type": "string"}}, "required": ["ip"]}},
@@ -127,6 +139,9 @@ class Toolbox:
         # среда тикета: "demo" — демо-компания, "real" — открытые наборы логов; это разные организации,
         # поэтому поиск не смешивает их события (общие имена вроде deploy или admin есть в обеих)
         self.env = env
+        self.alert_ts = None
+        self.replay = False   # учебная реплика (sim-…): живые узлы к ней не относятся
+        self.node_states: dict[str, dict] = {}
         self.alert_id = None  # текущий тикет: в памяти не показываем его самого
 
     def run_tool(self, name: str, args: dict) -> dict:
@@ -186,6 +201,35 @@ class Toolbox:
                 b["samples"].append(e)
         out = {"total": len(hits), "by_type": by_type}
         if inj := find_injections(hits):
+            out["injection_suspected"] = inj
+        return out
+
+    def _node_state(self, host: str) -> dict:
+        """Состояние узла собираем один раз за расследование: оба инструмента видят один и тот же снимок."""
+        if host not in self.node_states:
+            self.node_states[host] = nodes.collect(host, self.alert_ts)
+        return self.node_states[host]
+
+    def _sweep_nodes(self, ip: str | None = None, user: str | None = None) -> dict:
+        hosts = [] if self.env == "demo" or self.replay else nodes.lab_hosts()
+        if not hosts:
+            return {"available": False, "note": "живых узлов для обхода нет"}
+        if not ip and not user:
+            return {"available": False, "note": "укажи ip и/или user, следы которых искать"}
+        with ThreadPoolExecutor(len(hosts)) as pool:
+            states = dict(zip(hosts, pool.map(self._node_state, hosts)))
+        out = {"available": True, **nodes.sweep(states, ip, user)}
+        if inj := find_injections([{"id": f"chain-{i}", "detail": c} for i, c in enumerate(out["chain"], 1)]):
+            out["injection_suspected"] = inj
+        return out
+
+    def _collect_node(self, host: str | None = None) -> dict:
+        if self.env == "demo":
+            return {"available": False, "note": "демо-данные: живого узла нет"}
+        out = dict(self._node_state(host))
+        # тексты с узла (командные строки, cron, имена файлов) тоже могут содержать обращение к ИИ
+        texts = [{"id": k, "detail": x} for k in ("processes", "changed_files", "cron", "ssh_keys") for x in out.get(k, [])]
+        if inj := find_injections(texts):
             out["injection_suspected"] = inj
         return out
 

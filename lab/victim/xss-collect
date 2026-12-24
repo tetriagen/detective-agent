@@ -1,0 +1,20 @@
+#!/bin/bash
+# Сбор сведений с узла для XSSecured. Только чтение, без параметров. Запускается от root через sudo,
+# потому что обычный пользователь не видит, какому процессу принадлежит соединение, и не читает auth.log.
+export LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin
+now=$(date +%s); boot=$((now - $(ps -o etimes= -p 1)))
+since=$((now - 86400)); [ $((boot + 20)) -gt $since ] && since=$((boot + 20))   # файлы из образа — не изменения
+echo "#meta"; echo "$now $boot $since"
+echo "#processes"; ps -ww -eo pid=,ppid=,user:32=,etimes=,args= | cut -c1-400
+echo "#connections"; ss -Htunap | cut -c1-300
+echo "#sessions"; ps -ww -eo user:32=,etimes=,args= | grep -E ' sshd: [^ ]+(@| \[priv\])' | grep -v xsscollect
+echo "#logins"; grep -aE 'sshd\[[0-9]+\]: Accepted ' /var/log/auth.log | grep -v ' for xsscollect ' | tail -n 30 | cut -c1-300
+echo "#failed"; grep -aE 'sshd\[[0-9]+\]: Failed password' /var/log/auth.log | sed -E 's/.* from ([^ ]+) port .*/\1/' | sort | uniq -c | sort -rn | head -10
+echo "#files"; find /etc /root /home /var/spool/cron /usr/local /opt /tmp /var/tmp /dev/shm -xdev -type f -newermt "@$since" \
+  ! -path /etc/hosts ! -path /etc/hostname ! -path /etc/resolv.conf -printf '%T@|%u|%m|%s|%p\n' 2>/dev/null | sort -rn | head -40
+echo "#accounts"; awk -F: '$3==0 || ($3>=1000 && $3<65534) || $7 ~ /(ba|z|da)?sh$/ {print $1"|"$3"|"$7}' /etc/passwd | grep -v '^xsscollect|'
+echo "#cron"; grep -aHvE '^[[:space:]]*(#|$|[A-Z_]+=)' /etc/crontab /etc/cron.d/* /var/spool/cron/crontabs/* 2>/dev/null | cut -c1-300 | head -40
+# из ключей отдаём только тип и подпись, сам ключ не нужен
+echo "#ssh_keys"; for f in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do
+  [ -f "$f" ] && awk -v f="$f" 'NF && !/^#/ {print f"|"$1"|"$3}' "$f"; done
+echo "#end"

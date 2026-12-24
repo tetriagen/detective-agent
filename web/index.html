@@ -634,7 +634,7 @@ const BACKEND = { "claude-cli": "Claude", claude: "Claude API", ollama: "лок�
 // какая модель разбирает тикеты: Claude по подписке или локальная через Ollama (⋯ → Модель)
 // локальные модели удалены — агент всегда на Claude (бэкенд ollama остаётся в коде: python eval.py --backend ollama)
 const agentBackend = () => "claude-cli";
-const TOOL = { get_asset: "Актив", user_profile: "Профиль пользователя", search_events: "Поиск событий", ip_reputation: "Репутация IP", similar_cases: "Похожие дела" };
+const TOOL = { get_asset: "Актив", user_profile: "Профиль пользователя", search_events: "Поиск событий", ip_reputation: "Репутация IP", similar_cases: "Похожие дела", collect_node: "Данные с узла", sweep_nodes: "Обход всех узлов" };
 const MAX_PARALLEL = 3;
 // только аналитик запускает агента, решает по действиям и закрывает тикеты (сервер проверяет то же самое)
 const canAct = () => S.me?.role === "analyst";
@@ -754,7 +754,7 @@ const hhmm = ts => (ts || "").slice(11, 16);
 const dt = ts => (ts || "").replace("T", " ").slice(0, 16);
 const pct = x => Math.round((x || 0) * 100) + "%";
 const running = () => Object.values(S.jobs).filter(j => j.status === "running").length;
-const openAlerts = () => S.alerts.filter(a => !S.closed.has(a.id));
+const openAlerts = () => S.alerts.filter(a => !S.closed.has(a.id)).sort((x, y) => String(y.ts).localeCompare(String(x.ts)));
 function statusOf(job) { if (!job) return "new"; if (job.status !== "done") return job.status; return job.result.verdict.verdict; }
 
 let toastTimer;
@@ -787,6 +787,8 @@ function stepSummary(s) {
   if (s.tool === "user_profile") return r.found === false ? "не найден" : [r.title || r.kind, (r.known_countries || []).join("/")].filter(Boolean).join(" · ");
   if (s.tool === "ip_reputation") return [r.reputation, (r.categories || []).join(", "), r.geo].filter(Boolean).join(" · ");
   if (s.tool === "search_events") return `${r.total || 0} событий` + (r.injection_suspected ? " · найдена попытка инъекции" : "");
+  if (s.tool === "collect_node") return r.available ? `процессов ${r.processes.length}, соединений ${r.connections.length}, входов ${r.recent_logins.length}, изменённых файлов ${r.changed_files.length}` : (r.note || "недоступно");
+  if (s.tool === "sweep_nodes") return r.available ? r.nodes.map(n => `${n.host}: ${n.status}`).join(" · ") : (r.note || "недоступно");
   if (s.tool === "similar_cases") return r.found ? (r.cases || []).map(c => `${c.case_id} — ${SHORT[c.final_verdict]}`).join(", ")
     : `за ${r.days || 90} дней похожих дел нет`;
   return "";
@@ -1484,7 +1486,7 @@ function emptyResult(s) {
   const r = s?.result;
   if (!r || r.injection_suspected) return false;
   return { get_asset: r.found === false, user_profile: r.found === false, ip_reputation: r.reputation === "unknown",
-           similar_cases: !r.found, search_events: !r.total }[s.tool] || false;
+           similar_cases: !r.found, collect_node: !r.available, sweep_nodes: !r.available, search_events: !r.total }[s.tool] || false;
 }
 function evidenceCard(a, r) {
   const steps = Object.fromEntries(r.evidence.map(e => [e.id, e]));
@@ -1655,7 +1657,7 @@ function restoreDraft(aid) {
 const TOKEN_PART = {
   system: ["Инструкция и схема ответа", "#6574e8"], alert: ["Тикет", "#a3a3ad"],
   search_events: ["Поиск событий", "#ff8a3d"], get_asset: ["Актив", "#3ccf73"], user_profile: ["Профиль пользователя", "#4fb3d9"],
-  ip_reputation: ["Репутация IP", "#f2b31b"], similar_cases: ["Похожие дела", "#c084fc"], feedback: ["Возвраты и служебное", "#f05252"],
+  ip_reputation: ["Репутация IP", "#f2b31b"], similar_cases: ["Похожие дела", "#c084fc"], collect_node: ["Данные с узла", "#2dd4bf"], sweep_nodes: ["Обход всех узлов", "#f472b6"], feedback: ["Возвраты и служебное", "#f05252"],
   output: ["Ответы модели", "#e9e9ec"],
 };
 function tokensCard(u) {

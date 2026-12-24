@@ -156,7 +156,8 @@ def investigate(alert: dict, backend: str = "auto", model: str | None = None, tb
     if overlay:
         tb.overlay = overlay
     tb.env = "real" if alert.get("source") else "demo"
-    tb.alert_id = alert.get("id")
+    tb.replay = alert.get("badge") == "Wazuh LAB"
+    tb.alert_id, tb.alert_ts = alert.get("id"), alert.get("ts")
     ps = Pseudonymizer()
     privacy = None
     routing, usage = None, None
