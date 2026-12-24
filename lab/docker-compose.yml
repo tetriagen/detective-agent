@@ -1,0 +1,48 @@
+# Учебный стенд для Wazuh: жертва, рабочая станция админа и атакующий.
+# Всё живёт в локальных сетях Docker, наружу не открыто ни одного порта.
+name: xss-lab
+
+networks:
+  wazuh:                      # сеть Wazuh (single-node) — по ней агент жертвы шлёт журналы менеджеру
+    external: true
+    name: single-node_default
+  lab:                        # «офисная» сеть стенда с постоянными адресами
+    ipam:
+      config:
+        - subnet: 172.30.66.0/24
+
+services:
+  victim:
+    build:
+      context: ./victim
+      args:
+        WEBADMIN_PASSWORD: ${WEBADMIN_PASSWORD:?запустите lab/lab.sh up}
+        BACKUP_PASSWORD: ${BACKUP_PASSWORD:?запустите lab/lab.sh up}
+    image: xss-lab/victim
+    container_name: lab-web-01
+    hostname: lab-web-01
+    restart: unless-stopped
+    networks:
+      wazuh: {}
+      lab:
+        ipv4_address: 172.30.66.10
+
+  admin-ws:
+    build: ./client
+    image: xss-lab/client
+    container_name: lab-admin-ws
+    hostname: admin-ws
+    restart: unless-stopped
+    networks:
+      lab:
+        ipv4_address: 172.30.66.20
+
+  attacker:
+    build: ./client
+    image: xss-lab/client
+    container_name: lab-attacker
+    hostname: unknown-host
+    restart: unless-stopped
+    networks:
+      lab:
+        ipv4_address: 172.30.66.47

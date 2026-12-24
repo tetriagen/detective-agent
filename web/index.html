@@ -806,7 +806,7 @@ function renderListInner() {
   const items = openAlerts();
   document.getElementById("list").replaceChildren(...(items.length ? items.map(a => el("button", {
       class: "row", "data-fk": "row:" + a.id, "aria-current": S.selected === a.id ? "true" : "false", onclick: () => select(a.id) },
-    el("span", { class: "row-id" }, a.id, a.source ? el("span", { class: "real", title: a.source }, "реальный лог") : null), badge(S.jobs[a.id]),
+    el("span", { class: "row-id" }, a.id, a.source ? el("span", { class: "real", title: a.source }, a.badge || "реальный лог") : null), badge(S.jobs[a.id]),
     el("span", { class: "row-title" }, a.rule),
     el("span", { class: "row-meta" }, [a.host, a.user, hhmm(a.ts)].filter(Boolean).join(" · "))))
     : [el("div", { class: "list-empty" }, "Открытых тикетов нет. Все разобраны и закрыты.")]));
@@ -991,11 +991,12 @@ const EV_TYPE = {
   process_access: "Доступ к процессу", file_create: "Создан файл", net_conn: "Сетевое соединение", net_listen: "Открыт порт",
   conn_attempt: "Попытка подключения", dns_query: "DNS-запрос", email_delivery: "Письмо", mail_access: "Доступ к почте",
   file_download: "Скачан файл", vpn_session: "VPN-сессия", rdp_session: "RDP-сессия", log_cleared: "Журнал очищен",
+  sudo: "Команда sudo", user_created: "Создана учётка", file_change: "Изменён файл", wazuh_alert: "Правило Wazuh",
 };
 const EV_PAGE = 15;
 function evDetail(e) {
-  const d = Object.entries(e.detail || {}).filter(([k]) => k !== "source");
-  const main = d.find(([k]) => k === "cmdline" || k === "file" || k === "query");
+  const d = Object.entries(e.detail || {}).filter(([k]) => k !== "source" && k !== "level");
+  const main = d.find(([k]) => k === "cmdline" || k === "file" || k === "query" || k === "command");
   const rest = d.filter(x => x !== main).map(([k, v]) => `${k}: ${v}`).join(" · ");
   return el("span", { class: "det" }, main ? el("code", {}, String(main[1])) : null, main && rest ? " · " : "", rest);
 }
@@ -1237,7 +1238,7 @@ function storyGraph(st, openStep, W = 640) {
     sv("text", { class: "host-l", x: IN, y: 26 }, cut(hosts.join(", ") || "хост", 60)),
     ...parts, ...nodeG, ...labels);
 }
-const TACTIC_HINT = { recon: "Разведка", access: "Получение доступа", exec: "Запуск кода", creds: "Кража учётных данных",
+const TACTIC_HINT = { recon: "Разведка", access: "Получение доступа", exec: "Запуск кода", persist: "Закрепление в системе", privesc: "Повышение прав", creds: "Кража учётных данных",
   lateral: "Перемещение по сети", evasion: "Сокрытие следов", c2: "Связь с управляющим сервером", collect: "Сбор и вывод данных" };
 function storyCard(a) {
   const pre = S.pre[a.id], st = pre?.story;
@@ -1409,7 +1410,7 @@ function renderDetail(force) {
     [a.severity_hint && "важность " + a.severity_hint, "важность по правилу"]].filter(([v]) => v);
   out.push(el("div", { class: "card ticket-head" },
     el("div", { class: "ticket-top" }, el("span", { class: "label" }, `Тикет ${a.id}`), badge(job),
-      a.source ? el("span", { class: "real", title: a.source }, "реальный лог") : null),
+      a.source ? el("span", { class: "real", title: a.source }, a.badge || "реальный лог") : null),
     el("h1", {}, a.rule),
     el("div", { class: "meta-line" }, ...meta.map(([v, t], i) => el("span", { class: i < 3 ? "k" : "", title: t }, v))),
     a.note ? el("p", { class: "muted meta-note" }, a.note) : null));
@@ -2158,12 +2159,23 @@ document.getElementById("arena-run").addEventListener("click", async () => {
 });
 
 // Предупреждение заранее: если Claude не отвечает (лимит, сеть, нет входа) или n8n выключен
+// Новые срабатывания (Wazuh присылает их, пока интерфейс открыт): добавляем в список, ничего не перерисовывая зря
+async function refreshAlerts() {
+  let fresh;
+  try { fresh = (await api("/api/alerts")).alerts; } catch { return; }
+  const known = new Set(S.alerts.map(a => a.id)), added = fresh.filter(a => !known.has(a.id));
+  if (!added.length) return;
+  S.alerts.push(...added);
+  renderList();
+  announce(`Новых срабатываний: ${added.length}`);
+}
 async function checkHealth(recheck = false) {
   let h;
   try { h = recheck ? await api("/api/health/recheck", {}) : await api("/api/health"); } catch { return; }
   const bar = document.getElementById("health"), msgs = [];
   if (h.claude.ok === false) msgs.push(`Claude недоступен${h.claude.error ? ": " + String(h.claude.error).slice(0, 90) : ""}. Тикеты будут разобраны правилами.`);
   if (h.n8n.ok === false) msgs.push("n8n не запущен: ответные действия выполнятся на локальной заглушке.");
+  if (h.wazuh?.enabled && h.wazuh.ok === false) msgs.push("Wazuh недоступен: новые срабатывания со стенда не приходят. Поднимите стенд: lab/lab.sh up.");
   bar.hidden = !msgs.length;
   if (msgs.length) bar.replaceChildren(icon("alert"), el("span", {}, msgs.join(" ")),
     h.claude.ok === false ? el("button", { onclick: async e => { e.target.textContent = "Проверяю…"; await checkHealth(true); } }, "Проверить снова") : null);
@@ -2193,6 +2205,7 @@ async function checkHealth(recheck = false) {
     history.replaceState(null, "", h);
   }
   setInterval(poll, 1000);
+  setInterval(refreshAlerts, 15000);
   checkHealth(); setInterval(checkHealth, 30000);
 })();
 </script>

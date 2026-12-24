@@ -11,7 +11,8 @@ from collections import Counter
 
 from . import data
 
-TACTICS = [("recon", "Разведка"), ("access", "Доступ"), ("exec", "Выполнение"), ("creds", "Учётные данные"),
+TACTICS = [("recon", "Разведка"), ("access", "Доступ"), ("exec", "Выполнение"), ("persist", "Закрепление"), ("privesc", "Повышение прав"),
+           ("creds", "Учётные данные"),
            ("lateral", "Перемещение"), ("evasion", "Сокрытие"), ("c2", "Управление"), ("collect", "Сбор и вывод")]
 SUSPICIOUS_CMD = re.compile(r"curl |wget |\|\s*(ba)?sh\b|-enc\b|-encodedcommand|\biex\b|downloadstring|invoke-|"
                             r"rundll32|comsvcs|certutil|mshta|regsvr32|bitsadmin|nc -e|/dev/tcp|minidump", re.I)
@@ -19,6 +20,9 @@ OFFICE = re.compile(r"winword|excel|powerpnt|outlook", re.I)
 RISKY_FILE = re.compile(r"\.(dmp|ps1|bat|vbs|hta|docm|xlsm)$", re.I)
 C2_PORTS = {"4444", "1337", "31337", "6666", "8443"}
 MAX_STEPS = 10
+# файлы, правка которых даёт атакующему постоянный доступ или права (Linux)
+PERSIST_FILE = re.compile(r"^/etc/(cron|sudoers|passwd|shadow|group|gshadow|systemd/|rc\.local|ld\.so\.preload)|/\.ssh/authorized_keys|^/var/spool/cron")
+ACCOUNT_FILE = re.compile(r"^/etc/(passwd|shadow|group|gshadow|subuid|subgid)-?$")   # с резервными копиями passwd-
 
 
 def _valid(ip) -> bool:
@@ -44,6 +48,9 @@ def build(alert: dict, events: list[dict]) -> dict | None:
     ips = {e["ip"] for e in events if e.get("ip")} | ({alert["src_ip"]} if alert.get("src_ip") else set())
     hostile = {ip for ip in ips if data.IP_INTEL.get(ip, {}).get("reputation") in ("malicious", "suspicious") or fails[ip] >= 5}
 
+    # узлы "priv" (root) и "newuser" стоят правее учёток: граф читается слева направо
+    # учётки, под которыми вошли с враждебного адреса: их sudo и правки файлов — продолжение атаки
+    owned = {e.get("user") for e in events if e["type"] == "auth_success" and e.get("ip") in hostile and e.get("user")}
     nodes: dict[str, dict] = {}
     steps: list[dict] = []
     groups: dict[tuple, dict] = {}
@@ -91,6 +98,24 @@ def build(alert: dict, events: list[dict]) -> dict | None:
             add(("ok", ip, e.get("user")), e, "access", ext(ip), who(e),
                 f"вход под {e.get('user') or '?'} {how}".strip() + (f", {d['geo']}" if d.get("geo") not in (None, "internal") else ""),
                 bad=ip in hostile)
+        elif t == "sudo" and e.get("user") in owned:
+            add(("sudo", e["host"], e["user"]), e, "privesc", who(e),
+                node(f"user:root@{e['host']}", "priv", "root", "права администратора", True),
+                f"sudo под {e['user']}: {str(d.get('command') or '')[:70]}")
+        elif t == "user_created" and owned and (d.get("new_user") or e.get("user")):
+            src = f"user:root@{e['host']}" if f"user:root@{e['host']}" in nodes else node("host:" + e["host"], "host", e["host"], "хост")
+            uid0 = str(d.get("uid")) == "0"
+            add(("newuser", e["host"], d.get("new_user") or e.get("user")), e, "persist", src, node("user:" + str(d.get("new_user") or e.get("user")), "newuser", str(d.get("new_user") or e.get("user")),
+                "скрытый root (uid 0)" if uid0 else "новая учётка", True),
+                f"создана учётка {d.get('new_user') or e.get('user')}" + (" с uid 0 — второй root" if uid0 else ""))
+        elif t == "file_change" and owned and PERSIST_FILE.search(str(d.get("file", ""))):
+            f = str(d.get("file"))
+            acc = bool(ACCOUNT_FILE.match(f))
+            src = f"user:root@{e['host']}" if f"user:root@{e['host']}" in nodes else node("host:" + e["host"], "host", e["host"], "хост")
+            add(("fim", e["host"], "accounts" if acc else f), e, "persist", src,
+                node(f"target:{e['host']}:{'accounts' if acc else f}", "target", "учётные записи" if acc else _base(f),
+                     "passwd, shadow, group" if acc else f, True),
+                "изменены файлы учётных записей ({n})" if acc else f"{d.get('change', 'изменён')} {f}")
         elif t == "mfa_result" and e.get("user"):
             denied = d.get("result") == "denied"
             add(("mfa", ip, e["user"], denied), e, "access", ext(ip) if ip else who(e), who(e),

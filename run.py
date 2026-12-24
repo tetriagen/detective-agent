@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from detective import actions, audit, auth, cases, data, hunt, precheck
+from detective import actions, audit, auth, cases, data, hunt, precheck, wazuh
 from detective.agent import investigate
 from detective.backends import mock
 from detective.pseudo import Pseudonymizer
@@ -238,6 +238,8 @@ ANALYST_ONLY = {"/api/investigate", "/api/precheck", "/api/actions", "/api/cases
 
 
 def serve(port: int, backend: str):
+    wazuh.start()                    # стенд Wazuh поднят — его срабатывания приходят тикетами W-…
+    HEALTH["wazuh"] = wazuh.STATUS
     class H(BaseHTTPRequestHandler):
         def log_message(self, *args):  # не засорять консоль опросами интерфейса
             pass
