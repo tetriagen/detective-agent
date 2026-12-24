@@ -41,16 +41,66 @@ def _base(path: str) -> str:
     return re.split(r"[\\/]", str(path))[-1] or str(path)
 
 
+def _hostile_owned(alert: dict, events: list[dict]) -> tuple[set, set]:
+    """Враждебные адреса и захваченные учётки — по тем же правилам, что строит историю атаки."""
+    fails = Counter(e["ip"] for e in events if e["type"] == "auth_fail" and e.get("ip"))
+    ips = {e["ip"] for e in events if e.get("ip")} | ({alert["src_ip"]} if alert.get("src_ip") else set())
+    hostile = {ip for ip in ips if data.IP_INTEL.get(ip, {}).get("reputation") in ("malicious", "suspicious") or fails[ip] >= 5}
+    owned = {e.get("user") for e in events if e["type"] == "auth_success" and e.get("ip") in hostile and e.get("user")}
+    return hostile, owned
+
+
+def attribution(alert: dict, events: list[dict]) -> dict | None:
+    """Кто внёс само изменение из тикета. Инцидент и чужая атака в том же окне — разные вещи:
+    правку в sshd_config мог сделать администратор, пока на хосте шла отдельная компрометация.
+    Возвращает инициатора триггерного изменения и его роль (захвачен атакой / доверенный админ / неизвестно)."""
+    events = sorted(events, key=lambda e: e["ts"])
+    hostile, owned = _hostile_owned(alert, events)
+    # файлы, на которые среагировало правило (из тикета Wazuh или из его названия)
+    files = list((alert.get("wazuh") or {}).get("files") or [])
+    files += re.findall(r"/[\w./-]+", alert.get("rule", "")) if not files else []
+    actor = alert.get("user")
+    if files:   # FIM-тикет: у записи FIM пользователя нет — инициатора ищем по sudo, менявшему тот же файл рядом по времени
+        fim = [e for e in events if e["type"] == "file_change" and e.get("host") == alert.get("host")
+               and any(str((e.get("detail") or {}).get("file", "")).startswith(f.rstrip("-")) for f in files)]
+        if fim:
+            t0 = fim[0]["ts"]
+            cand = [e for e in events if e["type"] == "sudo" and e.get("host") == alert.get("host")
+                    and abs((_secs(e["ts"]) or 0) - (_secs(t0) or 0)) <= 180]
+            bases = {_base(f) for f in files}
+            match = [e for e in cand if any(b in str((e.get("detail") or {}).get("command", "")) for b in bases)] or cand
+            if match:
+                actor = match[0].get("user") or actor
+    if not actor:
+        return None
+    prof = data.USERS.get(actor, {})
+    # с каких адресов эта учётка входила в окне
+    actor_ips = {e.get("ip") for e in events if e["type"] == "auth_success" and e.get("user") == actor and e.get("ip")}
+    compromised = actor in owned
+    trusted_admin = bool(prof.get("admin")) and not compromised and not (actor_ips & hostile)
+    # есть ли в окне отдельная атака (враждебные шаги) — не самим инициатором тикета
+    st = build(alert, events)
+    other_attack = bool(st) and any(s["hostile"] for s in st["steps"])
+    return {"actor": actor, "compromised": compromised, "trusted_admin": trusted_admin,
+            "from_ips": sorted(actor_ips), "other_attack": other_attack}
+
+
+def _secs(ts: str):
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(ts).timestamp()
+    except (ValueError, TypeError):
+        return None
+
+
 def build(alert: dict, events: list[dict]) -> dict | None:
     events = sorted(events, key=lambda e: e["ts"])
     host_of = {e["id"]: e.get("host") for e in events}
     fails = Counter(e["ip"] for e in events if e["type"] == "auth_fail" and e.get("ip"))
-    ips = {e["ip"] for e in events if e.get("ip")} | ({alert["src_ip"]} if alert.get("src_ip") else set())
-    hostile = {ip for ip in ips if data.IP_INTEL.get(ip, {}).get("reputation") in ("malicious", "suspicious") or fails[ip] >= 5}
+    hostile, owned = _hostile_owned(alert, events)
 
     # узлы "priv" (root) и "newuser" стоят правее учёток: граф читается слева направо
     # учётки, под которыми вошли с враждебного адреса: их sudo и правки файлов — продолжение атаки
-    owned = {e.get("user") for e in events if e["type"] == "auth_success" and e.get("ip") in hostile and e.get("user")}
     nodes: dict[str, dict] = {}
     steps: list[dict] = []
     groups: dict[tuple, dict] = {}

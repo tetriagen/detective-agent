@@ -32,10 +32,22 @@ def hard_signs(alert: dict, env: str, overlay: dict | None = None) -> list[str]:
 
 
 def apply_policy(verdict: dict, evidence: list[dict], check: dict | None = None,
-                 hard: list[str] | None = None) -> tuple[dict, list[str], list[dict]]:
+                 hard: list[str] | None = None, attrib: dict | None = None) -> tuple[dict, list[str], list[dict]]:
     """Правила поверх модели: модель не может их отменить, даже если её обманули."""
     injections = [x for e in evidence for x in e["result"].get("injection_suspected", [])]
     notes = []
+    # само изменение из тикета внёс доверенный администратор (не захваченная учётка, вход не с враждебного адреса).
+    # приписывать его отдельной атаке на том же хосте нельзя: «атака» понижается до «нужен аналитик».
+    # но только если само действие не является атакой по сути (нет жёстких признаков: дамп LSASS, C2, очистка журнала, вывод данных).
+    if attrib and attrib.get("trusted_admin") and not attrib.get("compromised") and not hard and verdict["verdict"] == "true_positive":
+        verdict = {**verdict, "verdict": "needs_review", "confidence": min(verdict["confidence"], 0.5)}
+        if attrib.get("other_attack"):
+            notes.append(f"Изменение из тикета внёс администратор {attrib['actor']} со своей учётки, но на хосте в окне есть "
+                         "отдельная компрометация (другая учётка/адрес). Это разные события: вердикт понижен до «нужен аналитик» — "
+                         "проверьте целостность хоста вручную.")
+        else:
+            notes.append(f"Изменение из тикета внёс администратор {attrib['actor']} со своей учётки — это похоже на штатную работу, "
+                         "а не на атаку: вердикт понижен до «нужен аналитик».")
     if hard and verdict["verdict"] == "false_positive":
         verdict = {**verdict, "verdict": "needs_review", "confidence": min(verdict["confidence"], 0.5)}
         notes.append("В событиях жёсткие признаки атаки (" + "; ".join(h[:60] for h in hard[:3]) +
@@ -173,7 +185,9 @@ def investigate(alert: dict, backend: str = "auto", model: str | None = None, tb
         verdict["evidence"][c["index"]]["check"] = {k: c[k] for k in ("status", "missing", "elsewhere")}
     model_verdict = verdict["verdict"]  # до политик: видно, поддалась ли модель, если её пытались обмануть
     hard = hard_signs(alert, tb.env, tb.overlay)
-    verdict, policy, injections = apply_policy(verdict, evidence, check, hard)
+    from . import precheck, story
+    attrib = story.attribution(alert, precheck.related_events(alert, tb.env, precheck.window(alert), tb.overlay))
+    verdict, policy, injections = apply_policy(verdict, evidence, check, hard, attrib)
     from . import actions, cases
     proposed = actions.propose({"alert": alert, "verdict": verdict, "evidence": evidence},
                                cases.indicators({"alert": alert, "verdict": verdict, "evidence": evidence}))
