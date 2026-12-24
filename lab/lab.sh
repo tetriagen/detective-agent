@@ -45,6 +45,16 @@ fim_ready() {
     [[ $l == *"monitoring started"* ]] && (( $(date +%s) - $(date -d "${l:0:19}" +%s) >= 40 ))'
 }
 
+install_rules() {  # наши правила xs_lab в менеджер; переживает пересоздание (копия в lab/wazuh/)
+  local f="$LAB/wazuh/xs_lab_rules.xml" dst=/var/ossec/etc/rules/xs_lab_rules.xml
+  [ -f "$f" ] || return 0
+  if docker exec $MANAGER sh -c "cmp -s - $dst" < "$f" 2>/dev/null; then return 0; fi   # уже стоят те же
+  docker cp "$f" $MANAGER:$dst
+  docker exec $MANAGER sh -c "chown wazuh:wazuh $dst && chmod 660 $dst"
+  docker exec $MANAGER /var/ossec/bin/wazuh-control restart >/dev/null 2>&1
+  say "Правила xs_lab установлены в менеджер Wazuh"
+}
+
 reregister() {
   # Docker пересоздаёт контейнер и при изменении настроек: новая машина приходит без ключа, а менеджер помнит
   # старую запись с тем же именем и отказывает («Duplicate agent name»). Такую запись убираем — агент сам
@@ -77,6 +87,7 @@ up() {
   wait_for 300 "индексатор Wazuh" curl -skf -u admin:SecretPassword https://127.0.0.1:9200/_cluster/health
   # публичный корневой сертификат — XSSecured проверяет по нему индексатор
   docker exec single-node-wazuh.indexer-1 cat /usr/share/wazuh-indexer/config/certs/root-ca.pem > "$(dirname "$WAZUH")/root-ca.pem"
+  install_rules
   say "Стенд: собираю и запускаю жертву, рабочую станцию админа и атакующего"
   cd "$LAB"
   # жертву создают заново — старую запись агента в менеджере убираем, иначе новый агент с тем же именем не подключится
