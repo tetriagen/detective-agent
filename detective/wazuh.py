@@ -132,11 +132,34 @@ def _noise(w: dict) -> bool:
     return bool(NOISE & groups) or ("ossec" in groups and "syscheck" not in groups)
 
 
+def _training_host(w: dict) -> str | None:
+    """Separate replay evidence from the physical collector and other lab runs."""
+    import re
+    d, rule = w.get("data") or {}, w["rule"]
+    if d.get("xs_source") != "xs_lab_v1" or "xs_lab" not in (rule.get("groups") or []):
+        return None
+    run, slot = str(d.get("xs_run", "")), str(d.get("xs_case", ""))
+    if not re.fullmatch("[a-f0-9]{8}", run) or not re.fullmatch("C[1-6]", slot):
+        return None
+    expected = {"context": "110081", "ticket": "11009" + slot[1]}
+    if str(rule["id"]) != expected.get(str(d.get("xs_kind"))):
+        return None
+    return f"sim-{run}-{slot[1]}"
+
+
 def to_event(w: dict, n: int) -> dict | None:
     rule, d, fim = w["rule"], w.get("data") or {}, w.get("syscheck")
     rid, groups = str(rule["id"]), set(rule.get("groups", []))
     if rid in PAM_DUP:
         return None
+    lab_host = _training_host(w)
+    if lab_host:
+        return {"id": f"ev-w{n:05d}", "ts": _local(w), "type": "wazuh_alert",
+                "host": lab_host, "user": None, "ip": None,
+                "detail": {"source": "xs_lab", "level": rule["level"], "rule": rid,
+                           "log": str(d.get("xs_message", ""))[:500],
+                           "case": d["xs_case"], "run": d["xs_run"],
+                           "simulated_time": d.get("xs_time"), "sequence": d.get("xs_seq")}}
     host, ip = w["agent"]["name"], d.get("srcip")
     user = d.get("dstuser") or d.get("srcuser")
     detail = {"rule": f"{rid} · {rule.get('description', '')}", "level": rule["level"], "source": "wazuh"}
@@ -184,6 +207,8 @@ def _is_account_file(path: str) -> bool:
 
 
 def _group_key(w: dict) -> tuple:
+    if lab_host := _training_host(w):
+        return ("xs_lab", lab_host, str(w["rule"]["id"]))
     rid, fim = str(w["rule"]["id"]), w.get("syscheck")
     if fim:
         path = fim.get("path", "")
@@ -217,7 +242,10 @@ def to_tickets(ws: list[dict]) -> list[dict]:
             _IDS[g["key"]] = f"W-{len(_IDS) + 1:03d}"
         files = sorted({w["syscheck"]["path"] for w in g["items"] if w.get("syscheck")})
         title = RULE_RU.get(rid, f"Wazuh: {rule.get('description', 'правило ' + rid)}")
-        if g["key"][0] == "ssh-attack":
+        lab_host = _training_host(w0)
+        if lab_host:
+            title = f"Учебный {d['xs_run']} / {d['xs_case']} · {str(d.get('xs_title', 'Wazuh'))[:120]}"
+        elif g["key"][0] == "ssh-attack":
             won = next((w for w in g["items"] if str(w["rule"]["id"]) == "40112"), None)
             if won:   # в тикете — самое важное: подбор удался
                 w0, d = won, won.get("data") or {}
@@ -232,15 +260,15 @@ def to_tickets(ws: list[dict]) -> list[dict]:
         user = d.get("dstuser") or d.get("srcuser")
         if w0.get("syscheck"):
             user = None
-        out.append({"id": _IDS[g["key"]], "ts": g["first"], "rule": title, "host": w0["agent"]["name"], "user": user,
-                    "src_ip": d.get("srcip"), "ts_last": g["last"],
+        out.append({"id": _IDS[g["key"]], "ts": g["first"], "rule": title, "host": lab_host or w0["agent"]["name"], "user": None if lab_host else user,
+                    "src_ip": None if lab_host else d.get("srcip"), "ts_last": g["last"],
                     "severity_hint": "high" if level >= 10 else "medium" if level >= 7 or persist else "low",
                     "source": f"Wazuh 4.14 · агент {w0['agent']['name']} · правило {rid}, уровень {level}",
-                    "badge": "Wazuh",
+                    "badge": "Wazuh LAB" if lab_host else "Wazuh",
                     "wazuh": {"rule_id": rid, "rules": sorted({str(w["rule"]["id"]) for w in g["items"]}), "level": level, "description": rule.get("description"), "count": len(g["items"]),
                               "first": g["first"], "last": g["last"], "groups": rule.get("groups", []),
                               "mitre": (rule.get("mitre") or {}).get("id", []), "files": files or None,
-                              "sample": (w0.get("full_log") or "")[:300] or None}})
+                              "sample": (str(d.get("xs_message", "")) if lab_host else (w0.get("full_log") or ""))[:300] or None}})
     return out
 
 
