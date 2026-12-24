@@ -18,3 +18,6 @@ venv/
 # Стенд Wazuh: пароли учёток жертвы
 lab/.env
 lab/players/
+
+# Local incident archive, including SQLite sidecars
+/archive-data/

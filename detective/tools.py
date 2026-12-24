@@ -145,6 +145,8 @@ class Toolbox:
             return result
         eid = f"E{len(self.evidence) + 1}"
         self.evidence[eid] = {"id": eid, "tool": name, "args": args, "result": result}
+        if getattr(self, "on_evidence", None):
+            self.on_evidence()
         return {"evidence_id": eid, **result}
 
     # --- реализации ---

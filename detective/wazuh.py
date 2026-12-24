@@ -21,7 +21,7 @@ import threading
 import urllib.request
 from datetime import datetime, timedelta
 
-from . import data
+from . import data, history
 from .story import PERSIST_FILE
 
 URL = os.environ.get("XSS_WAZUH_URL", "https://127.0.0.1:9200")
@@ -219,7 +219,7 @@ def _group_key(w: dict) -> tuple:
     return (rid, w["agent"]["name"], srcip)
 
 
-def to_tickets(ws: list[dict]) -> list[dict]:
+def to_tickets(ws: list[dict], members=None) -> list[dict]:
     groups: list[dict] = []
     last: dict = {}
     for w in ws:
@@ -240,6 +240,8 @@ def to_tickets(ws: list[dict]) -> list[dict]:
         rule, d, rid = w0["rule"], w0.get("data") or {}, str(w0["rule"]["id"])
         if g["key"] not in _IDS:
             _IDS[g["key"]] = f"W-{len(_IDS) + 1:03d}"
+        if members is not None:
+            members[_IDS[g["key"]]] = g["items"]
         files = sorted({w["syscheck"]["path"] for w in g["items"] if w.get("syscheck")})
         title = RULE_RU.get(rid, f"Wazuh: {rule.get('description', 'правило ' + rid)}")
         lab_host = _training_host(w0)
@@ -279,9 +281,22 @@ def sync() -> None:
         STATUS.update(ok=False, error=str(exc)[:200])
         return
     events = [e for n, w in enumerate(ws, 1) if (e := to_event(w, n))]
-    tickets = to_tickets(ws)
+    members = {}
+    tickets = to_tickets(ws, members)
     data.EVENTS = sorted(_BASE_EVENTS + events, key=lambda e: e["ts"])
     data.ALERTS = _BASE_ALERTS + tickets
+    try:
+        linked = {}
+        for ticket in tickets:
+            if ticket["badge"] != "Wazuh LAB":
+                linked[ticket["id"]] = [
+                    (str(w["timestamp"]) + ":" + str(w.get("id", i)), ev)
+                    for i, w in enumerate(members[ticket["id"]])
+                    if (ev := to_event(w, i+1)) is not None]
+        history.save_wazuh(tickets, events, _IDS, linked)
+    except Exception as exc:
+        STATUS.update(ok=False, error=f"Архив Wazuh: {exc}")
+        return
     STATUS.update(ok=True, error=None, alerts=len(ws), tickets=len(tickets), synced_at=datetime.now().isoformat(timespec="seconds"))
 
 

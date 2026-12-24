@@ -7,6 +7,8 @@
   python run.py --serve 8080         # веб-интерфейс http://127.0.0.1:8080 + HTTP API для n8n
 """
 import re
+import logging
+from urllib.parse import parse_qs, urlsplit
 import argparse
 import json
 import pathlib
@@ -16,7 +18,7 @@ import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from detective import actions, audit, auth, cases, data, hunt, precheck, training, wazuh
+from detective import actions, audit, auth, cases, data, history, hunt, precheck, training, wazuh
 from detective.agent import investigate
 from detective.backends import mock
 from detective.pseudo import Pseudonymizer
@@ -98,12 +100,21 @@ def start_job(alert: dict, backend: str, overlay: dict | None = None) -> str:
     if backend not in BACKENDS:
         raise ValueError(f"неизвестный бэкенд: {backend}")
     alert = {"ts": datetime.now().isoformat(timespec="seconds"), "rule": "Пользовательское срабатывание", **alert}
-    alert.setdefault("id", f"C-{len(JOBS) + 1:03d}")
+    alert.setdefault("id", "C-" + uuid.uuid4().hex[:10])
     jid = uuid.uuid4().hex[:12]
     tb = Toolbox(overlay=overlay)
     job = {"id": jid, "alert": alert, "backend": backend, "status": "running", "tb": tb,
            "result": None, "error": None, "started": time.monotonic()}
     JOBS[jid], LATEST[alert["id"]] = job, jid
+
+    def checkpoint():
+        if not alert.get("arena"):
+            try:
+                history.save_job(job_view(job))
+            except Exception:
+                logging.exception("Cannot archive job %s", jid)
+    tb.on_evidence = checkpoint
+    checkpoint()
 
     def work():
         try:
@@ -116,11 +127,13 @@ def start_job(alert: dict, backend: str, overlay: dict | None = None) -> str:
                 job["fallback"] = f"Модель недоступна ({str(exc)[:160]}), тикет разобран правилами"
                 HEALTH["claude"] = {"ok": False, "error": str(exc)[:200], "checked_at": datetime.now().isoformat(timespec="seconds")}
                 job["tb"] = Toolbox(overlay=overlay)
+                job["tb"].on_evidence = checkpoint
                 job["result"] = investigate(alert, "mock", tb=job["tb"], overlay=overlay)
             job["status"] = "done"
         except Exception as exc:
             job["error"], job["status"] = str(exc), "error"
         job["elapsed"] = round(time.monotonic() - job["started"], 1)
+        checkpoint()
 
     threading.Thread(target=work, daemon=True).start()
     return jid
@@ -182,6 +195,8 @@ def decide_action(payload: dict) -> dict:
                        "executed_at": datetime.now().isoformat(timespec="seconds")}
         else:
             raise ValueError("decision: approve или reject")
+        if not job["alert"].get("arena"):
+            history.save_job(job_view(job))
         return acts[i]
 
 
@@ -239,6 +254,7 @@ ANALYST_ONLY = {"/api/investigate", "/api/precheck", "/api/actions", "/api/cases
 
 def serve(port: int, backend: str):
     auth.service_key()               # создать ключ служебных адресов, если его ещё нет
+    wazuh._IDS.update(history.init(cases.all_cases(), training.LOG))
     wazuh.start()                    # стенд Wazuh поднят — его срабатывания приходят тикетами W-…
     HEALTH["wazuh"] = wazuh.STATUS
     class H(BaseHTTPRequestHandler):
@@ -283,9 +299,22 @@ def serve(port: int, backend: str):
                     return self.reply({"error": "Нужен оператор учебного прогона"}, 403)
                 return self.reply((ROOT / "web" / "training.html").read_bytes(), ctype="text/html; charset=utf-8")
             if not sess:  # всё остальное — только после входа
+                if path == "/history":
+                    return self.redirect("/login?history=1")
                 return self.redirect("/login") if path in ("/", "/index.html") else self.reply({"error": "нужен вход"}, 401)
             if path in ("/", "/index.html"):
                 return self.reply((ROOT / "web" / "index.html").read_bytes(), ctype="text/html; charset=utf-8")
+            if path == "/history":
+                return self.reply((ROOT / "web" / "history.html").read_bytes(), ctype="text/html; charset=utf-8")
+            if path == "/api/history":
+                args = parse_qs(urlsplit(self.path).query)
+                offset = args.get("offset", ["0"])[0]
+                if not re.fullmatch("[0-9]{1,9}", offset):
+                    return self.reply({"error": "неверная страница"}, 400)
+                return self.reply(history.page(args.get("q", [""])[0][:200], int(offset)))
+            if m := re.fullmatch(r"/api/history/([0-9]{1,16})", path):
+                record = history.detail(int(m[1]))
+                return self.reply(record, 200) if record else self.reply({"error":"запись не найдена"}, 404)
             if path == "/api/me":
                 return self.reply({"user": sess["user"], "role": sess["role"]})
             if path == "/api/audit":
@@ -409,6 +438,7 @@ def serve(port: int, backend: str):
                         result = job["result"]
                     case = cases.create(result, payload.get("case_id", ""), user,  # аналитик — из входа
                                         payload.get("decision", "agree"), payload.get("comment", ""))
+                    history.save_case(case)
                     body, code = {"id": case["id"]}, 200
                     audit.append(user, role, "case_close_manual" if payload.get("manual") else "case_close",
                                  case["alert"]["id"], {"case": case["id"], "final": case["final_verdict"]})
@@ -425,6 +455,12 @@ def serve(port: int, backend: str):
                     body, code = investigate(payload, backend), 200
                 else:
                     body, code = {"error": "не найдено"}, 404
+                if code == 200 and (path in ("/investigate", "/decide") or path.startswith("/investigate/")):
+                    a = body.get("alert") or {}
+                    if a.get("id") and not a.get("arena"):
+                        history.save_job({"id": uuid.uuid4().hex[:12], "alert": a, "status": "done",
+                                          "result": body, "backend": body.get("backend"),
+                                          "steps": body.get("evidence", []), "elapsed": body.get("duration_s")})
             except StopIteration:
                 body, code = {"error": "нет такого срабатывания"}, 404
             except ValueError as exc:

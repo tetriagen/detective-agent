@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Архив срабатываний · XSSecured</title>
+<style>
+*{box-sizing:border-box}body{background:#0c0c0f;color:#f1f1f5;margin:0;font:15px/1.5 system-ui,sans-serif;color-scheme:dark}
+main{max-width:1150px;margin:auto;padding:24px}header,form,footer,.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer,.top{justify-content:space-between}header{border-bottom:1px solid #303036;padding-bottom:16px}
+b.brand{font:700 20px monospace}em,a{color:#ff904c;font-style:normal}a{text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:clamp(24px,4vw,34px);margin:24px 0 4px}p,small,time{color:#b0b1bb}p{margin:0 0 18px}
+input,button,.link{font:inherit;background:#1a1a20;color:inherit;border:1px solid #36363e;padding:10px 15px;border-radius:9px}
+button,.link,summary{cursor:pointer}button:disabled{opacity:.4;cursor:default}button:enabled:hover,.link:hover{border-color:#ff792c}
+input{flex:1;min-width:170px}form button{background:#ff7624;color:#16110c;font-weight:650}#total{margin:18px 0 8px;color:#bbbdc9}
+article{background:#15151a;border:1px solid #2b2b33;border-radius:12px;margin:9px 0;overflow-wrap:anywhere}
+.head{width:100%;display:grid;gap:8px 18px;grid-template-columns:170px 1fr 190px;background:none;text-align:left;align-items:center;border-color:transparent;padding:16px}
+small,time{display:block;font-size:13px}strong{font-weight:600}i{font-style:normal;color:#f3bf78}.true_positive{color:#ff8989}.false_positive{color:#7bd8b2}
+.detail{padding:16px;border-top:1px solid #33333a}pre{white-space:pre-wrap;background:#0e0e12;padding:14px;max-height:430px;overflow:auto;font:13px/1.6 monospace}
+footer{margin:20px 0}summary{color:#c5c9d2;padding:9px 0}h3{font-size:16px}#error{color:#ff8989}
+@media(max-width:690px){main{padding:14px}.head{grid-template-columns:1fr}.head small{margin-top:4px}}
+</style></head><body><main>
+<header><b class="brand"><em>XS</em>Secured</b><a href="/#/archive">Закрытые дела</a><a href="/">К очереди →</a></header>
+<h1>Архив срабатываний</h1>
+<p>Включает необработанные тикеты и все попытки расследования. Просмотр архива не запускает ответных действий.</p>
+<form><input id="query" type="search" maxlength="200" aria-label="Поиск" placeholder="ID прогона, тикет, дело, хост или IP"><button>Найти</button><button type="button" id="reset">Сбросить</button></form>
+<div id="total" aria-live="polite"></div><div id="error" role="alert"></div><section id="list"></section>
+<footer><button id="prev">← Назад</button><button id="next">Дальше →</button></footer>
+</main><script>
+const byId=id=>document.getElementById(id);
+const states={running:'Идёт анализ',done:'Разобрано',error:'Ошибка',pending:'Без расследования',closed:'Дело закрыто',interrupted:'Прервано при перезапуске'};
+const names={true_positive:'Атака',false_positive:'Ложное срабатывание',needs_review:'Нужен аналитик'};
+const label=v=>names[v]||'Нет вердикта';
+const item=(tag,s)=>{const e=document.createElement(tag);e.textContent=s??'';return e};
+const stamp=s=>String(s||'').slice(0,19).replace('T',' ');
+let offset=0,version=0,term='';
+async function get(path){
+ const r=await fetch(path,{cache:'no-store'});
+ if(r.status===401){location.assign('/login?history=1');throw Error('Войдите заново')}
+ if(!r.ok)throw Error('Не удалось загрузить данные архива');
+ return r.json();
+}
+function raw(title,obj){
+ const block=item('details');block.append(item('summary',title),item('pre',JSON.stringify(obj,null,2)));return block;
+}
+async function expand(box,r){
+ const url='/api/history/'+r.n;
+ try {
+  const d=await get(url);
+  const download=item('a','Скачать JSON ↓');download.href=url;download.download='incident-'+r.n+'.json';
+  box.replaceChildren(download,raw('Срабатывание',d.alert));
+  if(d.events.length)box.append(raw('Контекст и записи журнала · '+d.events.length,d.events));
+  if(d.case){
+    const link=item('a','Дело '+d.case.id+' · '+label(d.case.final_verdict));
+    link.href='/#/case/'+encodeURIComponent(d.case.id);
+    box.append(link,raw('Решение аналитика',d.case));
+  }
+  for(const j of d.jobs){
+    const v=j.result?.verdict;
+    box.append(item('h3',stamp(j.started)+' · '+(j.result?.backend||j.backend)+' · '+states[j.status]+' · '+label(v?.verdict)));
+    if(v)box.append(item('p',v.summary));
+    if(j.error||j.fallback)box.append(item('p',j.error||j.fallback));
+    box.append(raw('Шаги, доказательства и результат · '+j.id,j));
+  }
+  if(!d.jobs.length&&!d.case)box.append(item('p','Сохранённого расследования пока нет.'));
+ }catch(e){box.textContent=e.message}
+}
+function card(r){
+ const a=r.alert, article=item('article'),head=item('button'),box=item('div','Загрузка…');
+ head.className='head';box.className='detail';box.hidden=true;head.setAttribute('aria-expanded','false');
+ const left=item('div',a.id);left.append(item('time',stamp(r.ts)));
+ const mid=item('div');mid.append(item('strong',a.rule||'Срабатывание'),item('small',[a.host,a.user,a.src_ip].filter(Boolean).join(' · ')));
+ const right=item('div'),ver=item('i',label(r.verdict));ver.className=r.verdict||'';
+ const src=r.confirmed?'Wazuh':a.badge==='Wazuh LAB'?'Журнал симулятора':a.badge||'Тикет';
+ right.append(ver,item('small',src+' · '+states[r.state]));
+ head.append(left,mid,right);article.append(head,box);
+ head.onclick=()=>{box.hidden=!box.hidden;head.setAttribute('aria-expanded',String(!box.hidden));if(!box.hidden)expand(box,r)};
+ return article;
+}
+async function load(){
+ const v=++version;byId('error').textContent='';
+ try{
+  const data=await get('/api/history?offset='+offset+'&q='+encodeURIComponent(term));if(v!==version)return;
+  byId('list').replaceChildren(...data.items.map(card));
+  byId('total').textContent=data.total?(offset+1)+'–'+(offset+data.items.length)+' из '+data.total:'Записей не найдено';
+  byId('prev').disabled=!offset;byId('next').disabled=offset+data.items.length>=data.total;
+ }catch(e){byId('error').textContent=e.message}
+}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();offset=0;term=byId('query').value.trim();load()};
+byId('prev').onclick=()=>{offset=Math.max(0,offset-50);load();scrollTo(0,0)};
+byId('next').onclick=()=>{offset+=50;load();scrollTo(0,0)};
+byId('reset').onclick=()=>{term=byId('query').value='';offset=0;load()};
+load();
+</script></body></html>

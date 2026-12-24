@@ -47,7 +47,8 @@ def send():
         if time.monotonic() < _next:
             return {"error": "Повторный запуск доступен через минуту после предыдущего."}, 429
         run = secrets.token_hex(4)
-        batch = b"".join((json.dumps(row) + "\n").encode() for row in build(run))
+        records = build(run)
+        batch = b"".join((json.dumps(row) + "\n").encode() for row in records)
         try:
             flags = os.O_WRONLY | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
             fd = os.open(LOG, flags)
@@ -61,4 +62,11 @@ def send():
                 os.close(fd)
         except OSError:
             return {"error": "Проверьте файл журнала и права записи перед повтором.", "run": run}, 503
+        from . import history
+        if history.DB.exists():
+            try:
+                history.save_feed(records)
+            except Exception:
+                import logging
+                logging.exception("Archive write failed for %s. Recover from feed on restart.", run)
         return {"run": run, "written": 18, "expected": 6}, 200
