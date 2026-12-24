@@ -60,10 +60,15 @@ RULE_RU = {
 }
 LAB = {  # профиль стенда из lab/: что известно о хосте и людях без Wazuh (как CMDB и справочник сотрудников)
     "assets": {"lab-web-01": {"ip": "172.30.66.10", "role": "внутренний веб-сервер (стенд Wazuh)", "env": "lab",
-                              "internet_exposed": False, "owner": "webadmin"}},
+                              "internet_exposed": False, "owner": "webadmin"},
+               "lab-db-01": {"ip": "172.30.66.11", "role": "сервер базы данных PostgreSQL (стенд Wazuh)", "env": "lab",
+                             "internet_exposed": False, "owner": "webadmin",
+                             "note": "по сети к базе обращается только веб-сервер 172.30.66.10"},
+               "lab-ws-01": {"ip": "172.30.66.12", "role": "компьютер сотрудника (стенд Wazuh)", "env": "lab",
+                             "internet_exposed": False, "owner": "webadmin"}},
     "users": {
         "webadmin": {"title": "системный администратор", "admin": True, "usual_ips": ["172.30.66.20"],
-                     "interactive_ssh_expected": True, "note": "администрирует lab-web-01 со своей рабочей станции"},
+                     "interactive_ssh_expected": True, "note": "администрирует машины стенда со своей рабочей станции"},
         "backup": {"kind": "service_account", "purpose": "ночное резервное копирование", "interactive_ssh_expected": False,
                    "note": "в норме входит только по расписанию из системы бэкапов"},
     },

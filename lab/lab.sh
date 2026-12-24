@@ -9,17 +9,22 @@ set -euo pipefail
 LAB="$(cd "$(dirname "$0")" && pwd)"
 WAZUH="${WAZUH_HOME:-$HOME/wazuh-runtime/single-node}"
 MANAGER=single-node-wazuh.manager-1
+NODES="lab-web-01 lab-db-01 lab-ws-01"   # машины под наблюдением Wazuh
 VICTIM_IP=172.30.66.10
 SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 -o PreferredAuthentications=password -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1"
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 
 ensure_env() {
-  [ -f "$LAB/.env" ] && return
+  if [ -f "$LAB/.env" ]; then ensure_db_password; return; fi
   # webadmin — нормальный длинный пароль; у backup слабый пароль специально: его и подберёт атакующий
   local weak=(backup123 Backup2024 backup2025 qwerty123 Passw0rd)
   umask 077
   printf 'WEBADMIN_PASSWORD=%s\nBACKUP_PASSWORD=%s\n' "$(head -c 18 /dev/urandom | base64 | tr -d '/+=')" "${weak[RANDOM % ${#weak[@]}]}" > "$LAB/.env"
+  ensure_db_password
+}
+ensure_db_password() {
+  grep -q '^DB_PASSWORD=' "$LAB/.env" || printf 'DB_PASSWORD=%s\n' "$(head -c 18 /dev/urandom | base64 | tr -d '/+=')" >> "$LAB/.env"
 }
 envval() { grep "^$1=" "$LAB/.env" | cut -d= -f2-; }
 
@@ -32,7 +37,7 @@ wait_for() {  # wait_for <секунд> <описание> <команда…>
 # После первого подключения менеджер присылает общие настройки, и агент перезагружается: правки файлов в этот момент
 # Wazuh не увидит. Поэтому ждём, пока слежение проработает 40 секунд подряд без перезагрузки.
 fim_ready() {
-  docker exec lab-web-01 bash -c '
+  docker exec "$1" bash -c '
     l=$(grep -E "Real-time file integrity monitoring started|Agent is reloading" /var/ossec/logs/ossec.log | tail -1)
     [[ $l == *"monitoring started"* ]] && (( $(date +%s) - $(date -d "${l:0:19}" +%s) >= 40 ))'
 }
@@ -53,13 +58,25 @@ up() {
   say "Стенд: собираю и запускаю жертву, рабочую станцию админа и атакующего"
   cd "$LAB"
   # жертву создают заново — старую запись агента в менеджере убираем, иначе новый агент с тем же именем не подключится
-  if ! docker inspect lab-web-01 >/dev/null 2>&1; then
-    old=$(docker exec $MANAGER /var/ossec/bin/agent_control -l | sed -nE 's/.*ID: ([0-9]+), Name: lab-web-01,.*/\1/p')
-    [ -n "$old" ] && docker exec $MANAGER /var/ossec/bin/manage_agents -r "$old" >/dev/null
-  fi
+  for n in $NODES; do
+    docker inspect "$n" >/dev/null 2>&1 && continue
+    old=$(docker exec $MANAGER /var/ossec/bin/agent_control -l | sed -nE "s/.*ID: ([0-9]+), Name: $n,.*/\1/p")
+    if [ -n "$old" ]; then docker exec $MANAGER /var/ossec/bin/manage_agents -r "$old" >/dev/null; fi
+  done
   docker compose --env-file .env up -d --build
-  wait_for 180 "подключение агента lab-web-01" sh -c "docker exec $MANAGER /var/ossec/bin/agent_control -l | grep -q 'lab-web-01.*Active'"
-  wait_for 300 "слежение за файлами на жертве" fim_ready
+  # Docker пересоздаёт контейнер и при изменении настроек: новая машина приходит без ключа, а менеджер помнит
+  # старую запись с тем же именем и отказывает («Duplicate agent name»). Такую запись убираем — агент сам
+  # повторит регистрацию.
+  sleep 10
+  for n in $NODES; do
+    docker exec "$n" grep -q . /var/ossec/etc/client.keys 2>/dev/null && continue
+    old=$(docker exec $MANAGER /var/ossec/bin/agent_control -l | sed -nE "s/.*ID: ([0-9]+), Name: $n,.*/\1/p")
+    if [ -n "$old" ]; then docker exec $MANAGER /var/ossec/bin/manage_agents -r "$old" >/dev/null; fi
+  done
+  for n in $NODES; do
+    wait_for 180 "подключение агента $n" sh -c "docker exec $MANAGER /var/ossec/bin/agent_control -l | grep -q '$n.*Active'"
+    wait_for 300 "слежение за файлами на $n" fim_ready "$n"
+  done
   say "Готово. Дашборд Wazuh: https://localhost:8443 (учётка по умолчанию из wazuh-docker, только localhost)"
 }
 
@@ -110,7 +127,7 @@ case "${1:-}" in
   status)
     (cd "$WAZUH" && docker compose ps --format '{{.Name}}\t{{.Status}}')
     (cd "$LAB" && docker compose ps --format '{{.Name}}\t{{.Status}}')
-    docker exec $MANAGER /var/ossec/bin/agent_control -l 2>/dev/null | grep -i 'lab-web-01' || echo "агент lab-web-01 не подключён" ;;
+    for n in $NODES; do docker exec $MANAGER /var/ossec/bin/agent_control -l 2>/dev/null | grep "$n" || echo "агент $n не подключён"; done ;;
   stop)
     (cd "$LAB" && docker compose stop)
     (cd "$WAZUH" && docker compose stop) ;;

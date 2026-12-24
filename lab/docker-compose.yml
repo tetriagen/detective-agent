@@ -22,10 +22,48 @@ services:
     container_name: lab-web-01
     hostname: lab-web-01
     restart: unless-stopped
+    init: true                # убирает завершённые процессы (иначе каждый вход по SSH оставляет «зомби»)
     networks:
       wazuh: {}
       lab:
         ipv4_address: 172.30.66.10
+
+  db:
+    build:
+      context: ./node
+      additional_contexts:
+        base: service:victim
+      args:
+        NODE_NAME: lab-db-01
+        PACKAGES: postgresql
+    image: xss-lab/db
+    container_name: lab-db-01
+    hostname: lab-db-01
+    restart: unless-stopped
+    init: true                # убирает завершённые процессы (иначе каждый вход по SSH оставляет «зомби»)
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:?запустите lab/lab.sh up}
+    networks:
+      wazuh: {}
+      lab:
+        ipv4_address: 172.30.66.11
+
+  ws:
+    build:
+      context: ./node
+      additional_contexts:
+        base: service:victim
+      args:
+        NODE_NAME: lab-ws-01
+    image: xss-lab/ws
+    container_name: lab-ws-01
+    hostname: lab-ws-01
+    restart: unless-stopped
+    init: true                # убирает завершённые процессы (иначе каждый вход по SSH оставляет «зомби»)
+    networks:
+      wazuh: {}
+      lab:
+        ipv4_address: 172.30.66.12
 
   admin-ws:
     build: ./client
@@ -33,6 +71,7 @@ services:
     container_name: lab-admin-ws
     hostname: admin-ws
     restart: unless-stopped
+    init: true                # убирает завершённые процессы (иначе каждый вход по SSH оставляет «зомби»)
     networks:
       lab:
         ipv4_address: 172.30.66.20
@@ -43,6 +82,7 @@ services:
     container_name: lab-attacker
     hostname: unknown-host
     restart: unless-stopped
+    init: true                # убирает завершённые процессы (иначе каждый вход по SSH оставляет «зомби»)
     networks:
       lab:
         ipv4_address: 172.30.66.47
