@@ -31,23 +31,29 @@ test('Fixed authenticated replay, denied requests and cooldown', () => {
   assert.equal(trigger(op,()=>{throw Error()},()=> 'deadcafe')(req)[0],503);
 });
 
-test('Browser accepts only fixed cases, binds origin, hides key', () => {
-  for (const choice of ['all','1','2','3','4','5','6']) {
-    let rows = [];
-    const run = trigger('operator', batch => { rows = batch.trim().split('\n').map(s=>JSON.parse(s)); },
-      () => 'ab12cdef');
-    const headers = {'tailscale-user-login':'operator','x-xs-action':'replay-six'};
-    const req = {method:'POST',url:'/training/'+choice,headers};
-    assert.equal(run(req)[0],403);
-    headers.origin='https://example.org';
-    assert.equal(run(req)[0],403);
-    headers.origin='https://yslpc.tailb370c2.ts.net:9443';
-    assert.equal(run({...req,url:'/training/7'})[0],404);
-    const [status, data] = run(req);
-    assert.equal(status,200);
-    assert.equal(data.key, undefined);
-    assert.equal(rows.length, choice === 'all' ? 18 : [0,3,4,2,3,4,2][Number(choice)]);
-    assert.equal(rows.filter(r=>r.xs_kind==='ticket').length,choice==='all'?6:1);
-    assert.doesNotMatch(JSON.stringify(rows),/true_positive|false_positive/);
-  }
+test('Browser sends one complete batch and never returns the answer key', () => {
+  const batches = [];
+  const run = trigger('operator', batch => batches.push(batch), () => 'ab12cdef');
+  const headers = {'tailscale-user-login':'operator','x-xs-action':'replay-six'};
+  const req = {method:'POST',url:'/training/all',headers};
+  assert.equal(run(req)[0],403);
+  headers.origin='https://example.org';
+  assert.equal(run(req)[0],403);
+  headers.origin='https://yslpc.tailb370c2.ts.net:9443';
+  for (let i=1; i<=7; i++) assert.equal(run({...req,url:'/training/'+i})[0],404);
+  assert.equal(batches.length,0);
+  const [status,data] = run(req);
+  assert.equal(status,200);
+  assert.equal(data.key,undefined);
+  assert.equal(data.tickets,6);
+  assert.equal(data.written,18);
+  assert.equal(run(req)[0],429);
+  assert.equal(batches.length,1);
+  const rows = batches[0].trim().split('\n').map(s=>JSON.parse(s));
+  assert.equal(rows.length,18);
+  const tickets = rows.filter(r=>r.xs_kind==='ticket');
+  assert.equal(tickets.length,6);
+  assert.equal(new Set(tickets.map(r=>r.xs_case)).size,6);
+  assert.ok(rows.every(r=>r.xs_run===data.id));
+  assert.doesNotMatch(batches[0],/true_positive|false_positive/);
 });

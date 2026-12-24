@@ -13,16 +13,11 @@ function row(host, time, title, full_log, alert, source) {
   };
 }
 
-export function replay(id, now = Date.now(), random = Math.random, focus = null) {
+export function replay(id, now = Date.now(), random = Math.random) {
   const order = cases.slice();
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
-  }
-  if (focus !== null) {
-    if (!Number.isInteger(focus) || !cases[focus]) throw Error('Unknown training case');
-    const pos = order.indexOf(cases[focus]);
-    [order[pos], order[5]] = [order[5], order[pos]];
   }
   const records = [], key = {};
   order.forEach(([label, title, trace], i) => {

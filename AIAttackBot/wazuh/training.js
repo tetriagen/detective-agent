@@ -1,11 +1,11 @@
-const pick = document.querySelector('#pick');
 const go = document.querySelector('#go');
 const state = document.querySelector('#state');
 go.onclick = async () => {
-  go.disabled = pick.disabled = true;
+  if (go.disabled) return;
+  go.disabled = true;
   state.textContent = 'Запись событий…';
   try {
-    const response = await fetch('/training/' + pick.value, {
+    const response = await fetch('/training/all', {
       method:'POST', headers:{'X-XS-Action':'replay-six'}, redirect:'error',
       signal:AbortSignal.timeout(15000)
     });
@@ -18,5 +18,5 @@ go.onclick = async () => {
       '.\nФильтр Wazuh: data.xs_run: "' + data.id + '" AND data.xs_kind: "ticket"';
   } catch {
     state.textContent = 'Нет подтверждения. Перед повтором проверьте журнал приёмника.';
-  } finally { go.disabled = pick.disabled = false; }
+  } finally { go.disabled = false; }
 };
